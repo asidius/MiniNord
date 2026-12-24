@@ -39,6 +39,18 @@ Open MiniNord from the app launcher. Your user must be in the `wheel` group. The
 
 Linux notes: split tunnel apps are picked from the running list; connections they had open before being added stay in the VPN until reopened.
 
+## Omarchy theme
+
+![MiniNord Omarchy theme](omarchy-theme/preview.png)
+
+A matching theme for Omarchy 4. Installs the theme only, not the app:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
+```
+
+Run it again to update. It sets colours, wallpapers, window borders, bar, launcher, menus, popups and notifications. Details: [omarchy-theme/](omarchy-theme/).
+
 ## Limits
 - Kill switch does not cover the time between boot and sign-in.
 - After a crash, starting MiniNord again removes the kill switch block. A reboot also clears it.
