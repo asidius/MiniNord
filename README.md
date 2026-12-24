@@ -1,10 +1,26 @@
-# MiniNord
+<p align="center"><img src="docs/banner.png" alt="MiniNord" width="100%"></p>
 
-Small NordVPN (NordLynx/WireGuard) client for Windows 10/11 64-bit and Arch-based Linux. Unofficial: not made or endorsed by Nord.
+<p align="center">
+<a href="https://github.com/asidius/MiniNord/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
+<a href="#install-windows-1011">Windows</a> &nbsp;·&nbsp;
+<a href="#install-arch-cachyos-omarchy">Arch Linux</a>
+</p>
 
-**Status: builds and unit tests pass. Not yet tested against a real Nord account on Windows or Linux.**
+Small NordVPN (NordLynx/WireGuard) client. Unofficial: not made or endorsed by Nord.
 
-## Install
+**Status: builds and unit tests pass. Not yet tested against a real Nord account.**
+
+<p align="center"><img src="docs/screenshots.png" alt="Servers, split tunnel and settings screens (demo data)" width="100%"></p>
+
+## Features
+- All countries and WireGuard servers, search, default server
+- Start with Windows, auto connect
+- Kill switch, leak protection (Nord DNS, IPv6 blocked), optional LAN access
+- Split tunnel: chosen apps bypass the VPN
+- Tray icon: the mascot, blue hair when connected, grey when not. Settings > Tray logo takes your own PNG (tinted blue/grey) or ICO
+- Updates itself from GitHub releases when you press Install
+
+## Install (Windows 10/11)
 1. Uninstall the Mullvad app if installed (same split tunnel driver).
 2. Download `MiniNord-Setup.exe` from the latest [release](https://github.com/asidius/MiniNord/releases/latest).
 3. Run it, then open MiniNord from the Start menu.
@@ -22,14 +38,6 @@ Or build from a clone: `cd linux && makepkg -si`.
 Open MiniNord from the app launcher. Your user must be in the `wheel` group. The window runs as you; a root service (`mininord.socket`) does the networking and stops when you quit the app. Updates from the app ask for your password (needs a polkit agent). The tray icon needs a bar with a tray, such as Waybar.
 
 Linux notes: split tunnel apps are picked from the running list; connections they had open before being added stay in the VPN until reopened.
-
-## Features
-- All countries and WireGuard servers, search, default server
-- Start with Windows, auto connect
-- Kill switch, leak protection (Nord DNS, IPv6 blocked), optional LAN access
-- Split tunnel: chosen apps bypass the VPN
-- Tray icon: the mascot, blue hair when connected, grey when not. Settings > Tray logo takes your own PNG (tinted blue/grey) or ICO
-- Updates itself from GitHub releases when you press Install
 
 ## Limits
 - Kill switch does not cover the time between boot and sign-in.
