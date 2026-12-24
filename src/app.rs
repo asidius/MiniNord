@@ -374,6 +374,8 @@ impl App {
 
 fn build_window() -> Result<MainWindow, slint::PlatformError> {
     let w = MainWindow::new()?;
+    let pixels = slint::SharedPixelBuffer::clone_from_slice(include_bytes!("../assets/mascot.rgba"), 80, 80);
+    w.set_mascot(slint::Image::from_rgba8(pixels));
     w.on_toggle(|| with(App::toggle));
     w.on_login(|t| with(|a| a.login(t.into())));
     w.on_logout(|| {

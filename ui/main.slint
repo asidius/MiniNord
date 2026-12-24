@@ -179,6 +179,7 @@ export component MainWindow inherits Window {
     callback list-running();
     callback add-app(string);
     callback remove-app(string);
+    in property <image> mascot;
     in property <bool> update-ready;
     in property <string> update-note;
     in property <string> version;
@@ -212,18 +213,12 @@ export component MainWindow inherits Window {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.drag-window(); }
             }
         }
-        Rectangle {
-            x: 10px;
-            y: 8px;
-            width: 32px;
-            height: 32px;
-            for p in Pixels.mascot: Rectangle {
-                x: p.x * 1px;
-                y: p.y * 1px;
-                width: 1px;
-                height: 1px;
-                background: p.c;
-            }
+        Image {
+            x: 6px;
+            y: 4px;
+            width: 40px;
+            height: 40px;
+            source: root.mascot;
         }
         Rectangle {
             x: 50px;

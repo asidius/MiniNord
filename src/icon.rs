@@ -2,44 +2,43 @@
 pub const BLUE: [u8; 3] = [0x46, 0x87, 0xff];
 pub const GREY: [u8; 3] = [0x8b, 0x91, 0x9d];
 
-/// The mascot, 16x16. Her hair and eyes turn grey when disconnected.
+/// The mascot, 16x16. Her blue turns grey when disconnected.
 const SPRITE: [&[u8; 16]; 16] = [
-    b".o............o.",
-    b"oho..........oho",
-    b"ohho........ohho",
-    b"ohbhooooooooHbho",
-    b"ohhhHHhhhhhhhhho",
-    b"ohHHhhhhhhhhhhho",
-    b"ohhhhhhshhhshhho",
-    b"ohhshsssshssshho",
-    b"ohhsssssssssshho",
-    b"ohhssessssesshho",
-    b"ohhsesesseseshho",
-    b"ohhbbssmmssbbhho",
-    b"ohhosssmmsssohho",
-    b"ohho.osssso.ohho",
-    b"ohho.okiiko.ohho",
-    b".oo..okkkko..oo.",
+    b".oo..........oo.",
+    b"onpo........opno",
+    b"onppooooooooppno",
+    b"onnpnnnnnnnnpnno",
+    b"onnnnBnnnnBnnnno",
+    b"onnBBnBBnBBnBnno",
+    b"onBnnnnnnnnnnBno",
+    b"onnnsnnsnnssnnno",
+    b"onnsssssseessnno",
+    b"onnseessseissnno",
+    b"onnbbssmmssbbnno",
+    b"onnsssmppmsssnno",
+    b"onnnossssssonnno",
+    b"onnowonnnnowonno",
+    b"ono.wwonnoww.ono",
+    b".o..wwwnnwww..o.",
 ];
 
 fn colour(c: u8, connected: bool) -> Option<[u8; 3]> {
-    let rgb: [u8; 3] = match c {
-        b'o' => [12, 18, 38],
-        b'h' => [70, 135, 255],
-        b'H' => [150, 190, 255],
-        b's' => [255, 226, 206],
-        b'b' => [255, 143, 163],
-        b'e' => [22, 40, 92],
-        b'i' => [70, 135, 255],
-        b'm' => [196, 82, 102],
-        b'k' => [30, 44, 82],
-        _ => return None,
-    };
-    if !connected && b"hHdie".contains(&c) {
-        let l = ((rgb[0] as u32 * 30 + rgb[1] as u32 * 59 + rgb[2] as u32 * 11) / 100) as u8;
-        return Some([l, l, l.saturating_add(6)]);
+    if !connected && b"oBi".contains(&c) {
+        return Some([123, 126, 134]);
     }
-    Some(rgb)
+    Some(match c {
+        b'o' => [70, 135, 255],
+        b'B' => [70, 135, 255],
+        b'n' => [30, 42, 74],
+        b's' => [235, 242, 254],
+        b'p' => [247, 184, 190],
+        b'e' => [14, 24, 56],
+        b'i' => [70, 135, 255],
+        b'b' => [255, 170, 180],
+        b'm' => [194, 94, 110],
+        b'w' => [255, 255, 255],
+        _ => return None,
+    })
 }
 
 /// Straight-alpha RGBA, nearest-pixel scaled so the art stays crisp.
