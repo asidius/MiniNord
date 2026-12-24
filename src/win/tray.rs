@@ -38,7 +38,8 @@ fn make_icon(size: u32, connected: bool) -> HICON {
             return h as HICON;
         }
     }
-    let mut bgra = crate::icon::rgba(size, connected);
+    let logo = std::fs::read(crate::config::dir().join("tray-logo.png")).ok();
+    let mut bgra = logo.and_then(|d| crate::icon::from_png(&d, size, connected)).unwrap_or_else(|| crate::icon::rgba(size, connected));
     for p in bgra.chunks_exact_mut(4) {
         p.swap(0, 2);
     }
@@ -158,6 +159,20 @@ impl Tray {
             STATE.with(|s| *s.borrow_mut() = Some(state));
             Tray(hwnd)
         }
+    }
+
+    /// Pick up a newly chosen logo.
+    pub fn reload_icons(&self) {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32;
+                let old = std::mem::replace(&mut s.icons, [make_icon(size, false), make_icon(size, true)]);
+                unsafe {
+                    Shell_NotifyIconW(NIM_MODIFY, &data(self.0, s));
+                    for i in old { DestroyIcon(i); }
+                }
+            }
+        });
     }
 
     pub fn set(&self, connected: bool, busy: bool, tip: &str) {

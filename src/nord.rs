@@ -85,7 +85,7 @@ pub fn parse_servers(json: &str, country_id: u32) -> Result<Vec<Server>, String>
     Ok(raw.into_iter().filter_map(|r| flatten(r, country_id)).collect())
 }
 
-fn agent() -> Result<ureq::Agent, String> {
+pub fn agent() -> Result<ureq::Agent, String> {
     let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
     Ok(ureq::AgentBuilder::new().tls_connector(Arc::new(tls)).timeout(Duration::from_secs(20)).user_agent("MiniNord/0.1").build())
 }

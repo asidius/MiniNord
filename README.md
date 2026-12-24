@@ -6,7 +6,7 @@ Small NordVPN (NordLynx/WireGuard) client for Windows 10/11 64-bit. Unofficial: 
 
 ## Install
 1. Uninstall the Mullvad app if installed (same split tunnel driver).
-2. GitHub > Actions > latest **build** run > download **MiniNord** artifact.
+2. Download `MiniNord.exe` from the latest [release](https://github.com/asidius/MiniNord/releases/latest).
 3. Run `MiniNord.exe` and accept the admin prompt.
 4. Paste an access token: Nord Account > NordVPN > Advanced settings > Get access token.
 
@@ -17,7 +17,8 @@ Needs an active NordVPN subscription.
 - Start with Windows, auto connect
 - Kill switch, leak protection (Nord DNS, IPv6 blocked), optional LAN access
 - Split tunnel: chosen apps bypass the VPN
-- Tray icon: blue connected, grey not. Override with `tray-on.ico` / `tray-off.ico` in `%APPDATA%\MiniNord`
+- Tray icon: blue connected, grey not. Settings > Tray logo takes your own PNG (tinted blue/grey) or ICO
+- Updates itself from GitHub releases when you press Install
 
 ## Limits
 - Kill switch does not cover the time between boot and sign-in.

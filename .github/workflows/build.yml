@@ -1,4 +1,6 @@
 name: build
+permissions:
+  contents: write
 on:
   push:
     branches: [main]
@@ -12,8 +14,15 @@ jobs:
       - run: rustup target add x86_64-pc-windows-gnu
       - run: cargo test
       - run: cargo build --release --target x86_64-pc-windows-gnu
+        env:
+          MININORD_BUILD: ${{ github.run_number }}
       - run: cp target/x86_64-pc-windows-gnu/release/mininord.exe MiniNord.exe
       - uses: actions/upload-artifact@v4
         with:
           name: MiniNord
           path: MiniNord.exe
+      - name: Publish release (the app updates from this)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "b${{ github.run_number }}" MiniNord.exe --target "$GITHUB_SHA" --title "Build ${{ github.run_number }}" --notes "$(git log -1 --pretty=%B)"

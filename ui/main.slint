@@ -1,4 +1,4 @@
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Pixels } from "pixels.slint";
 import "../assets/fonts/JetBrainsMono-Regular.ttf";
 import "../assets/fonts/JetBrainsMono-Bold.ttf";
@@ -142,6 +142,7 @@ export component MainWindow inherits Window {
     title: "MiniNord";
     width: 420px;
     height: 640px;
+    no-frame: true;
     background: C.bg;
     default-font-family: "JetBrains Mono";
 
@@ -178,6 +179,16 @@ export component MainWindow inherits Window {
     callback list-running();
     callback add-app(string);
     callback remove-app(string);
+    in property <bool> update-ready;
+    in property <string> update-note;
+    in property <string> version;
+    callback check-update();
+    callback install-update();
+    callback choose-logo();
+    callback reset-logo();
+    callback drag-window();
+    callback minimize();
+    callback close-window();
 
     for p in Pixels.scatter: Rectangle {
         x: p.x * 1px;
@@ -187,24 +198,71 @@ export component MainWindow inherits Window {
         background: #0f1b35;
     }
 
-    VerticalLayout {
-        padding: 18px;
-        spacing: 12px;
-
-        // Wordmark, fading like a CRT from light to deep blue.
-        Rectangle {
-            height: 35px;
-            Rectangle {
-                width: 235px;
-                for p in Pixels.word: Rectangle {
-                    x: p.x * 5px;
-                    y: p.y * 5px;
-                    width: 5px;
-                    height: 5px;
-                    background: p.y < 2 ? #c4d9ff : p.y < 5 ? C.blue : #24488f;
-                }
+    // Own title bar: the wordmark doubles as the drag handle.
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: 48px;
+        background: C.panel;
+        Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: C.line; }
+        Rectangle { y: parent.height - 1px; height: 1px; x: 18px; width: 160px; background: C.blue; }
+        TouchArea {
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.drag-window(); }
             }
         }
+        Rectangle {
+            x: 18px;
+            y: 13px;
+            width: 188px;
+            height: 21px;
+            for p in Pixels.word: Rectangle {
+                x: p.x * 4px;
+                y: p.y * 3px;
+                width: 4px;
+                height: 3px;
+                background: p.y < 2 ? #c4d9ff : p.y < 5 ? C.blue : #24488f;
+            }
+        }
+        // Minimise
+        Rectangle {
+            x: parent.width - 92px;
+            width: 46px;
+            height: parent.height - 1px;
+            background: min-ta.has-hover ? C.tint : transparent;
+            Rectangle { x: 17px; y: 24px; width: 12px; height: 2px; background: min-ta.has-hover ? C.blue : C.dim; }
+            min-ta := TouchArea { clicked => { root.minimize(); } }
+        }
+        // Close to tray
+        Rectangle {
+            x: parent.width - 46px;
+            width: 46px;
+            height: parent.height - 1px;
+            background: close-ta.has-hover ? #a3303f : transparent;
+            for i in 6: Rectangle {
+                x: 17px + i * 2px;
+                y: 18px + i * 2px;
+                width: 2px;
+                height: 2px;
+                background: close-ta.has-hover ? white : C.dim;
+            }
+            for i in 6: Rectangle {
+                x: 27px - i * 2px;
+                y: 18px + i * 2px;
+                width: 2px;
+                height: 2px;
+                background: close-ta.has-hover ? white : C.dim;
+            }
+            close-ta := TouchArea { clicked => { root.close-window(); } }
+        }
+    }
+
+    VerticalLayout {
+        y: 48px;
+        height: parent.height - 48px;
+        padding: 18px;
+        spacing: 12px;
 
         // Status
         Rectangle {
@@ -235,6 +293,11 @@ export component MainWindow inherits Window {
                 text: root.state == 0 ? "CONNECT" : "DISCONNECT";
                 clicked => { root.toggle(); }
             }
+        }
+
+        if root.update-ready: Button {
+            text: "INSTALL UPDATE";
+            clicked => { root.install-update(); }
         }
 
         if root.message != "": Text {
@@ -434,20 +497,53 @@ export component MainWindow inherits Window {
         }
 
         // Settings
-        if root.logged-in && root.tab == 2: VerticalLayout {
-            alignment: start;
-            spacing: 8px;
-            Toggle { title: "Start with Windows"; hint: "Opens in the tray at sign-in"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
-            Toggle { title: "Auto connect"; hint: "Connect to the default when the app starts"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
-            Toggle { title: "Kill switch"; hint: "Block the internet if the VPN drops"; on: root.kill-switch; flipped(v) => { root.set-option("kill-switch", v); } }
-            Toggle { title: "Leak protection"; hint: "Nord DNS only, IPv6 blocked"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }
-            Toggle { title: "Allow local network"; hint: "Printers, casting and file shares"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
-            Button {
-                text: "SIGN OUT";
-                clicked => { root.logout(); }
+        if root.logged-in && root.tab == 2: settings := ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+            content-width: self.visible-width;
+            VerticalLayout {
+                alignment: start;
+                spacing: 8px;
+                padding-right: 14px;
+                Toggle { title: "Start with Windows"; hint: "Opens in the tray at sign-in"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
+                Toggle { title: "Auto connect"; hint: "Connect to the default when the app starts"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
+                Toggle { title: "Kill switch"; hint: "Block the internet if the VPN drops"; on: root.kill-switch; flipped(v) => { root.set-option("kill-switch", v); } }
+                Toggle { title: "Leak protection"; hint: "Nord DNS only, IPv6 blocked"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }
+                Toggle { title: "Allow local network"; hint: "Printers, casting and file shares"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        text: "TRAY LOGO";
+                        clicked => { root.choose-logo(); }
+                    }
+                    Button {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        text: "DEFAULT ICON";
+                        clicked => { root.reset-logo(); }
+                    }
+                }
+                Button {
+                    text: "CHECK FOR UPDATES";
+                    clicked => { root.check-update(); }
+                }
+                Label {
+                    height: 16px;
+                    text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
+                    color: C.dim;
+                    font-size: 10px;
+                }
+                Button {
+                    text: "SIGN OUT";
+                    clicked => { root.logout(); }
+                }
             }
         }
 
         if !root.logged-in: Rectangle { vertical-stretch: 1; }
     }
+    // Edge, since there is no system frame.
+    Rectangle { border-width: 1px; border-color: C.line; }
 }

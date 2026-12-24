@@ -14,6 +14,7 @@ impl Tray {
         Tray
     }
     pub fn set(&self, _: bool, _: bool, _: &str) {}
+    pub fn reload_icons(&self) {}
 }
 pub struct Session {
     pub warning: Option<String>,
@@ -44,6 +45,9 @@ pub fn unprotect(d: &[u8]) -> Option<Vec<u8>> {
     Some(d.to_vec())
 }
 pub fn pick_exe() -> Option<String> {
+    None
+}
+pub fn pick_logo() -> Option<String> {
     None
 }
 pub fn running_apps() -> Vec<String> {

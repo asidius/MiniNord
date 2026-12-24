@@ -81,10 +81,11 @@ pub fn set_auto_start(on: bool) -> Result<(), String> {
 pub fn acquire_single_instance() -> bool {
     unsafe {
         let name = wide("Global\\MiniNord-single");
-        CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
         if GetLastError() != ERROR_ALREADY_EXISTS {
             return true;
         }
+        CloseHandle(mutex);
         let class = wide(super::tray::CLASS);
         let w = FindWindowW(class.as_ptr(), std::ptr::null());
         if !w.is_null() {
@@ -95,8 +96,16 @@ pub fn acquire_single_instance() -> bool {
 }
 
 pub fn pick_exe() -> Option<String> {
+    pick_file("Programs (*.exe)\0*.exe\0\0")
+}
+
+pub fn pick_logo() -> Option<String> {
+    pick_file("Images (*.png;*.ico)\0*.png;*.ico\0\0")
+}
+
+fn pick_file(filter: &str) -> Option<String> {
     let mut file = [0u16; 1024];
-    let filter: Vec<u16> = "Programs (*.exe)\0*.exe\0\0".encode_utf16().collect();
+    let filter: Vec<u16> = filter.encode_utf16().collect();
     let mut o: OPENFILENAMEW = unsafe { std::mem::zeroed() };
     o.lStructSize = std::mem::size_of::<OPENFILENAMEW>() as u32;
     o.lpstrFilter = filter.as_ptr();

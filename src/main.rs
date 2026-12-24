@@ -10,6 +10,7 @@ mod icon;
 mod nord;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod split_proto;
+mod update;
 #[cfg(windows)]
 mod win;
 
@@ -19,11 +20,20 @@ use demo as platform;
 use win as platform;
 
 fn main() {
-    if !platform::acquire_single_instance() {
+    let args: Vec<String> = std::env::args().collect();
+    let has = |f: &str| args.iter().any(|a| a == f);
+    // After an update the previous copy may still be shutting down.
+    let mut tries = if has("--updated") { 50 } else { 1 };
+    while !platform::acquire_single_instance() {
+        tries -= 1;
+        if tries > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            continue;
+        }
         return;
     }
     platform::cleanup_leftovers();
-    if let Err(e) = app::run(std::env::args().any(|a| a == "--tray")) {
+    if let Err(e) = app::run(has("--tray"), has("--connect")) {
         eprintln!("MiniNord: {e}");
         platform::unblock();
     }

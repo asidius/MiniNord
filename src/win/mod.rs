@@ -5,7 +5,7 @@ pub mod system;
 pub mod tray;
 pub mod tunnel;
 
-pub use system::{acquire_single_instance, pick_exe, protect, running_apps, set_auto_start, unprotect};
+pub use system::{acquire_single_instance, pick_exe, pick_logo, protect, running_apps, set_auto_start, unprotect};
 pub use tray::{Tray, TrayEvent};
 pub use tunnel::{cleanup_leftovers, unblock, Session};
 

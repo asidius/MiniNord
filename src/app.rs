@@ -1,5 +1,6 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{config::{self, Settings, Target}, engine::{self, Command, Status}, nord::{self, Country, Server}, platform, platform::{Tray, TrayEvent}};
+use crate::{config::{self, Settings, Target}, engine::{self, Command, Status}, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
+use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::mpsc::{channel, Sender}};
 
@@ -18,6 +19,8 @@ struct App {
     status: Status,
     message: String,
     busy: bool,
+    release: Option<update::Release>,
+    update_note: String,
 }
 
 thread_local!(static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) });
@@ -95,6 +98,9 @@ impl App {
         w.set_status_detail(detail.into());
         w.set_message(self.message.as_str().into());
         w.set_busy(self.busy);
+        w.set_update_ready(self.release.is_some());
+        w.set_update_note(self.update_note.as_str().into());
+        w.set_version(format!("build {}", update::build()).into());
         w.set_logged_in(config::load_key().is_some());
         let s = &self.settings;
         w.set_auto_start(s.auto_start);
@@ -181,6 +187,85 @@ impl App {
                 a.refresh();
             });
         });
+    }
+
+    fn check_update(&mut self, asked: bool) {
+        if asked {
+            self.update_note = "Checking...".into();
+            self.refresh();
+        }
+        std::thread::spawn(move || {
+            let result = update::check();
+            later(move |a| {
+                match result {
+                    Ok(Some(r)) => {
+                        a.update_note = format!("Build {} is available", r.build);
+                        a.release = Some(r);
+                    }
+                    Ok(None) if asked => a.update_note = "Up to date".into(),
+                    Err(e) if asked => a.update_note = e,
+                    _ => {}
+                }
+                a.refresh();
+            });
+        });
+    }
+
+    fn install_update(&mut self) {
+        let Some(release) = self.release.take() else { return };
+        self.update_note = "Downloading...".into();
+        self.refresh();
+        std::thread::spawn(move || {
+            let result = update::install(&release);
+            later(move |a| match result {
+                Ok(exe) => {
+                    let mut cmd = std::process::Command::new(exe);
+                    cmd.arg("--updated");
+                    if a.status != Status::Off {
+                        cmd.arg("--connect");
+                    }
+                    match cmd.spawn() {
+                        Ok(_) => a.quit(),
+                        Err(e) => {
+                            a.update_note = format!("Updated. Restart MiniNord ({e})");
+                            a.refresh();
+                        }
+                    }
+                }
+                Err(e) => {
+                    a.update_note = e;
+                    a.release = Some(release);
+                    a.refresh();
+                }
+            });
+        });
+    }
+
+    fn set_logo(&mut self, path: &str) {
+        let target = config::dir().join(if path.to_lowercase().ends_with(".ico") { "tray-on.ico" } else { "tray-logo.png" });
+        let _ = std::fs::create_dir_all(config::dir());
+        let usable = std::fs::read(path).ok().filter(|d| path.to_lowercase().ends_with(".ico") || crate::icon::from_png(d, 16, true).is_some());
+        match usable {
+            Some(data) => {
+                self.reset_logo();
+                if let Err(e) = std::fs::write(&target, &data) {
+                    self.message = format!("Can't save the logo: {e}");
+                } else if target.ends_with("tray-on.ico") {
+                    // One .ico serves both states; a PNG is tinted instead.
+                    let _ = std::fs::write(config::dir().join("tray-off.ico"), &data);
+                }
+                self.tray.reload_icons();
+            }
+            None => self.message = "That image can't be read. Use a PNG or ICO file".into(),
+        }
+        self.refresh();
+    }
+
+    fn reset_logo(&mut self) {
+        for f in ["tray-logo.png", "tray-on.ico", "tray-off.ico"] {
+            let _ = std::fs::remove_file(config::dir().join(f));
+        }
+        self.tray.reload_icons();
     }
 
     fn login(&mut self, token: String) {
@@ -354,6 +439,40 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
         let p = String::from(p);
         later(move |a| a.change(false, |s| s.split_apps.retain(|x| *x != p)))
     });
+    w.on_check_update(|| with(|a| a.check_update(true)));
+    w.on_install_update(|| later(App::install_update));
+    w.on_choose_logo(|| {
+        if let Some(p) = platform::pick_logo() {
+            with(|a| a.set_logo(&p));
+        }
+    });
+    w.on_reset_logo(|| with(|a| a.reset_logo()));
+    let weak = w.as_weak();
+    w.on_drag_window(move || {
+        if let Some(w) = weak.upgrade() {
+            w.window().with_winit_window(|win: &slint::winit_030::winit::window::Window| {
+                let _ = win.drag_window();
+            });
+            // The system swallows the button release during a drag.
+            w.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position: Default::default(), button: slint::platform::PointerEventButton::Left });
+            w.window().dispatch_event(slint::platform::WindowEvent::PointerExited);
+        }
+    });
+    let weak = w.as_weak();
+    w.on_minimize(move || {
+        if let Some(w) = weak.upgrade() {
+            w.window().set_minimized(true);
+        }
+    });
+    w.on_close_window(|| {
+        later(|a| {
+            if let Some(w) = a.window.take() {
+                let _ = w.hide();
+            }
+            a.open = None;
+            a.search.clear();
+        })
+    });
     // Closing drops the window to free its memory; the tray keeps running.
     w.window().on_close_requested(|| {
         later(|a| {
@@ -366,7 +485,7 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     Ok(w)
 }
 
-pub fn run(start_in_tray: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::error::Error>> {
     let (tx, rx) = channel();
     let worker = std::thread::spawn(move || engine::run(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
     let tray = Tray::new(|event| {
@@ -378,8 +497,9 @@ pub fn run(start_in_tray: bool) -> Result<(), Box<dyn std::error::Error>> {
         })
     });
     let settings = config::load();
-    let auto = settings.auto_connect && config::load_key().is_some();
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false }));
+    let auto = (settings.auto_connect || reconnect) && config::load_key().is_some();
+    update::tidy(settings.auto_start);
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new() }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();
@@ -396,6 +516,7 @@ pub fn run(start_in_tray: bool) -> Result<(), Box<dyn std::error::Error>> {
     // Queued so they run inside the event loop.
     later(move |a| {
         a.fetch_countries();
+        a.check_update(false);
         if auto {
             a.connect(None);
         }
