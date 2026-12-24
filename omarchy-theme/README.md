@@ -2,7 +2,13 @@
 
 ![preview](preview.png)
 
-Omarchy 4. From a clone of this repo:
+Omarchy 4. Install the theme only:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
+```
+
+Run it again to update. Or from a clone of this repo:
 
 ```sh
 ./omarchy-theme/install.sh
