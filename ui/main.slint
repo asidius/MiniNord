@@ -1,0 +1,410 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+
+export struct Row { title: string, detail: string, kind: int, id: int, default: bool }
+
+global C {
+    out property <color> bg: #0f1218;
+    out property <color> card: #181c25;
+    out property <color> line: #272d3a;
+    out property <color> text: #eef1f6;
+    out property <color> dim: #929bab;
+    out property <color> blue: #4687ff;
+    out property <color> warn: #f0b34a;
+}
+
+component Label inherits Text {
+    color: C.text;
+    font-size: 13px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked;
+    height: 34px;
+    min-width: label.preferred-width + 28px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: primary ? C.blue : C.line;
+    background: primary ? (ta.has-hover ? C.blue.brighter(12%) : C.blue) : (ta.has-hover ? C.line : C.card);
+    label := Label {
+        text: root.text;
+        color: root.primary ? white : C.text;
+        font-weight: 600;
+        horizontal-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Input inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> secret;
+    callback edited;
+    callback accepted;
+    height: 36px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: input.has-focus ? C.blue : C.line;
+    background: C.card;
+    if input.text == "": Label {
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.placeholder;
+        color: C.dim;
+    }
+    input := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        color: C.text;
+        font-size: 13px;
+        single-line: true;
+        vertical-alignment: center;
+        input-type: root.secret ? InputType.password : InputType.text;
+        edited => { root.edited(); }
+        accepted => { root.accepted(); }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> on;
+    callback flipped(bool);
+    height: 56px;
+    border-radius: 10px;
+    background: C.card;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Label { text: root.title; font-weight: 600; }
+            Label { text: root.hint; color: C.dim; font-size: 11px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 38px;
+                height: 22px;
+                border-radius: 11px;
+                background: root.on ? C.blue : C.line;
+                Rectangle {
+                    x: root.on ? parent.width - self.width - 3px : 3px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: white;
+                    animate x { duration: 120ms; }
+                }
+            }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.flipped(!root.on); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "MiniNord";
+    width: 400px;
+    height: 640px;
+    background: C.bg;
+    default-font-family: "Segoe UI";
+
+    in property <int> state; // 0 off, 1 working, 2 connected
+    in property <string> status-title;
+    in property <string> status-detail;
+    in property <string> message;
+    in property <bool> busy;
+    in property <bool> logged-in;
+    in property <bool> auto-start;
+    in property <bool> auto-connect;
+    in property <bool> kill-switch;
+    in property <bool> leak-protection;
+    in property <bool> allow-lan;
+    in property <bool> split-enabled;
+    in property <[Row]> rows;
+    in property <[Row]> split-apps;
+    in property <[Row]> running;
+    in property <bool> country-open;
+    in property <string> list-title;
+    in-out property <string> search;
+    property <int> tab;
+    property <bool> picking;
+
+    callback toggle();
+    callback login(string);
+    callback logout();
+    callback search-edited(string);
+    callback back();
+    callback pick(int, int);
+    callback make-default(int, int);
+    callback set-option(string, bool);
+    callback browse-app();
+    callback list-running();
+    callback add-app(string);
+    callback remove-app(string);
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+
+        // Status
+        Rectangle {
+            height: 92px;
+            border-radius: 12px;
+            background: C.card;
+            border-width: 1px;
+            border-color: root.state == 2 ? C.blue : C.line;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 10px;
+                                height: 10px;
+                                border-radius: 5px;
+                                background: root.state == 2 ? C.blue : root.state == 1 ? C.warn : C.dim;
+                            }
+                        }
+                        Label { text: root.status-title; font-size: 18px; font-weight: 700; }
+                    }
+                    Label { text: root.status-detail; color: C.dim; }
+                }
+                if root.logged-in: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        width: 104px;
+                        primary: root.state == 0;
+                        text: root.state == 0 ? "Connect" : "Disconnect";
+                        clicked => { root.toggle(); }
+                    }
+                }
+            }
+        }
+
+        if root.message != "": Text {
+            text: root.message;
+            color: C.warn;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
+        // Sign in
+        if !root.logged-in: VerticalLayout {
+            alignment: start;
+            spacing: 10px;
+            Label { text: "Access token"; font-size: 15px; font-weight: 700; }
+            Text {
+                text: "Nord Account > NordVPN > Advanced settings > Get access token. MiniNord swaps it for a connection key and doesn't keep the token.";
+                color: C.dim;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            token := Input {
+                placeholder: "Paste token";
+                secret: true;
+                accepted => { root.login(self.text); }
+            }
+            Button {
+                primary: true;
+                text: root.busy ? "Checking" : "Sign in";
+                clicked => { root.login(token.text); }
+            }
+        }
+
+        // Tabs
+        if root.logged-in: Rectangle {
+            height: 36px;
+            border-radius: 9px;
+            background: C.card;
+            HorizontalLayout {
+                padding: 3px;
+                spacing: 3px;
+                for name[i] in ["Servers", "Split tunnel", "Settings"]: Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 7px;
+                    background: root.tab == i ? C.line : transparent;
+                    Label {
+                        text: name;
+                        horizontal-alignment: center;
+                        color: root.tab == i ? C.text : C.dim;
+                        font-weight: 600;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.tab = i; root.picking = false; }
+                    }
+                }
+            }
+        }
+
+        // Servers
+        if root.logged-in && root.tab == 0: VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                if root.country-open: Button {
+                    text: "Back";
+                    clicked => { root.back(); }
+                }
+                Input {
+                    horizontal-stretch: 1;
+                    text <=> root.search;
+                    placeholder: root.country-open ? "Search " + root.list-title : "Search countries or cities";
+                    edited => { root.search-edited(self.text); }
+                }
+            }
+            if root.busy: Label { text: "Loading servers"; color: C.dim; }
+            ListView {
+                vertical-stretch: 1;
+                for r in root.rows: Rectangle {
+                    height: 52px;
+                    Rectangle {
+                        y: 2px;
+                        width: parent.width - 8px;
+                        x: 0;
+                        height: parent.height - 4px;
+                        border-radius: 8px;
+                        background: row-ta.has-hover || star-ta.has-hover ? C.line : C.card;
+                        border-width: r.default ? 1px : 0px;
+                        border-color: C.blue;
+                        VerticalLayout {
+                            x: 12px;
+                            width: parent.width - 100px;
+                            alignment: center;
+                            spacing: 2px;
+                            Label { text: r.title; font-weight: 600; }
+                            Label { text: r.detail; color: C.dim; font-size: 11px; }
+                        }
+                        row-ta := TouchArea {
+                            width: parent.width - 80px;
+                            x: 0;
+                            mouse-cursor: pointer;
+                            clicked => { root.pick(r.kind, r.id); }
+                        }
+                        Rectangle {
+                            x: parent.width - 76px;
+                            width: 68px;
+                            height: 26px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 13px;
+                            border-width: 1px;
+                            border-color: r.default ? C.blue : C.line;
+                            background: r.default ? C.blue : transparent;
+                            Label {
+                                text: r.default ? "Default" : "Set";
+                                color: r.default ? white : C.dim;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                            }
+                            star-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.make-default(r.kind, r.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Split tunnel
+        if root.logged-in && root.tab == 1: VerticalLayout {
+            spacing: 8px;
+            Toggle {
+                title: "Split tunnel";
+                hint: "Apps below bypass the VPN";
+                on: root.split-enabled;
+                flipped(v) => { root.set-option("split", v); }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    horizontal-stretch: 1;
+                    text: "Browse for app";
+                    clicked => { root.browse-app(); }
+                }
+                Button {
+                    horizontal-stretch: 1;
+                    text: root.picking ? "Done" : "Running apps";
+                    clicked => {
+                        root.picking = !root.picking;
+                        if (root.picking) { root.list-running(); }
+                    }
+                }
+            }
+            Label {
+                text: root.picking ? "Click an app to add it" : root.split-apps.length == 0 ? "No apps added" : "Bypassing the VPN";
+                color: C.dim;
+            }
+            ListView {
+                vertical-stretch: 1;
+                for r in (root.picking ? root.running : root.split-apps): Rectangle {
+                    height: 52px;
+                    Rectangle {
+                        y: 2px;
+                        x: 0;
+                        width: parent.width - 8px;
+                        height: parent.height - 4px;
+                        border-radius: 8px;
+                        background: C.card;
+                        VerticalLayout {
+                            x: 12px;
+                            width: parent.width - 102px;
+                            alignment: center;
+                            spacing: 2px;
+                            Label { text: r.title; font-weight: 600; }
+                            Label { text: r.detail; color: C.dim; font-size: 11px; }
+                        }
+                        Button {
+                            x: parent.width - 82px;
+                            y: (parent.height - self.height) / 2;
+                            width: 74px;
+                            height: 28px;
+                            text: root.picking ? "Add" : "Remove";
+                            clicked => {
+                                if (root.picking) { root.add-app(r.detail); } else { root.remove-app(r.detail); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Settings
+        if root.logged-in && root.tab == 2: VerticalLayout {
+            alignment: start;
+            spacing: 8px;
+            Toggle { title: "Start with Windows"; hint: "Opens in the tray at sign-in"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
+            Toggle { title: "Auto connect"; hint: "Connect to the default when the app starts"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
+            Toggle { title: "Kill switch"; hint: "Block the internet if the VPN drops"; on: root.kill-switch; flipped(v) => { root.set-option("kill-switch", v); } }
+            Toggle { title: "Leak protection"; hint: "Nord DNS only, IPv6 blocked"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }
+            Toggle { title: "Allow local network"; hint: "Printers, casting and file shares"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
+            Button {
+                text: "Sign out";
+                clicked => { root.logout(); }
+            }
+        }
+
+        if !root.logged-in: Rectangle { vertical-stretch: 1; }
+    }
+}

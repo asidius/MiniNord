@@ -1,0 +1,113 @@
+//! Settings (plain JSON) and the account secret (encrypted with Windows DPAPI).
+use crate::nord::{Country, Server};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// What "Connect" picks when no server was chosen by hand.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+pub enum Target {
+    #[default]
+    Fastest,
+    Country(u32, String),
+    Server(Server),
+}
+
+impl Target {
+    pub fn label(&self) -> String {
+        match self {
+            Target::Fastest => "Fastest server".into(),
+            Target::Country(_, n) => format!("Fastest in {n}"),
+            Target::Server(s) => s.name.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Settings {
+    pub default_target: Target,
+    pub auto_start: bool,
+    pub auto_connect: bool,
+    pub kill_switch: bool,
+    pub leak_protection: bool,
+    pub allow_lan: bool,
+    pub split_enabled: bool,
+    pub split_apps: Vec<String>,
+    /// Last server that worked. Lets a reconnect happen without the API.
+    pub last_server: Option<Server>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            default_target: Target::Fastest,
+            auto_start: false,
+            auto_connect: false,
+            kill_switch: true,
+            leak_protection: true,
+            allow_lan: true,
+            split_enabled: false,
+            split_apps: Vec::new(),
+            last_server: None,
+        }
+    }
+}
+
+pub fn dir() -> PathBuf {
+    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME")).unwrap_or_default();
+    PathBuf::from(base).join("MiniNord")
+}
+
+fn write(name: &str, data: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir())?;
+    let tmp = dir().join(format!("{name}.tmp"));
+    std::fs::write(&tmp, data)?;
+    std::fs::rename(tmp, dir().join(name))
+}
+
+pub fn load() -> Settings {
+    std::fs::read(dir().join("settings.json")).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+}
+
+pub fn save(s: &Settings) {
+    if let Ok(d) = serde_json::to_vec_pretty(s) {
+        let _ = write("settings.json", &d);
+    }
+}
+
+pub fn load_countries() -> Vec<Country> {
+    std::fs::read(dir().join("countries.json")).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+}
+
+pub fn save_countries(c: &[Country]) {
+    if let Ok(d) = serde_json::to_vec(c) {
+        let _ = write("countries.json", &d);
+    }
+}
+
+/// The WireGuard private key. The access token itself is never stored.
+pub fn load_key() -> Option<String> {
+    let blob = std::fs::read(dir().join("key.bin")).ok()?;
+    String::from_utf8(crate::platform::unprotect(&blob)?).ok()
+}
+
+pub fn save_key(key: &str) -> Result<(), String> {
+    let blob = crate::platform::protect(key.as_bytes()).ok_or("Windows couldn't encrypt the key")?;
+    write("key.bin", &blob).map_err(|e| e.to_string())
+}
+
+pub fn forget_key() {
+    let _ = std::fs::remove_file(dir().join("key.bin"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_or_partial_settings_files_keep_safe_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"auto_connect":true}"#).unwrap();
+        assert!(s.auto_connect && s.kill_switch && s.leak_protection);
+        assert_eq!(s.default_target, Target::Fastest);
+    }
+}

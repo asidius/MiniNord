@@ -1,0 +1,183 @@
+//! Notification area icon with a right-click menu.
+use super::wide;
+use std::{cell::RefCell, ptr::null_mut};
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::Shell::*;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+pub const CLASS: &str = "MiniNordTray";
+pub const WM_SHOW: u32 = WM_APP + 1;
+const WM_TRAY: u32 = WM_APP + 2;
+
+#[derive(Clone, Copy)]
+pub enum TrayEvent {
+    Open,
+    Toggle,
+    Quit,
+}
+
+struct State {
+    icons: [HICON; 2],
+    connected: bool,
+    busy: bool,
+    tip: String,
+    taskbar_created: u32,
+    handler: Box<dyn Fn(TrayEvent)>,
+}
+thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
+
+fn make_icon(size: u32, connected: bool) -> HICON {
+    // A user's own tray-on.ico / tray-off.ico in the settings folder wins.
+    let custom = crate::config::dir().join(if connected { "tray-on.ico" } else { "tray-off.ico" });
+    if custom.exists() {
+        let p = wide(&custom.to_string_lossy());
+        let h = unsafe { LoadImageW(null_mut(), p.as_ptr(), IMAGE_ICON, size as i32, size as i32, LR_LOADFROMFILE) };
+        if !h.is_null() {
+            return h as HICON;
+        }
+    }
+    let mut bgra = crate::icon::rgba(size, connected);
+    for p in bgra.chunks_exact_mut(4) {
+        p.swap(0, 2);
+    }
+    unsafe {
+        let mut bi: BITMAPV5HEADER = std::mem::zeroed();
+        bi.bV5Size = std::mem::size_of::<BITMAPV5HEADER>() as u32;
+        bi.bV5Width = size as i32;
+        bi.bV5Height = -(size as i32);
+        bi.bV5Planes = 1;
+        bi.bV5BitCount = 32;
+        bi.bV5Compression = BI_BITFIELDS;
+        bi.bV5RedMask = 0x00ff_0000;
+        bi.bV5GreenMask = 0x0000_ff00;
+        bi.bV5BlueMask = 0x0000_00ff;
+        bi.bV5AlphaMask = 0xff00_0000;
+        let mut bits: *mut core::ffi::c_void = null_mut();
+        let color = CreateDIBSection(null_mut(), (&bi as *const BITMAPV5HEADER).cast(), DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if color.is_null() {
+            return null_mut();
+        }
+        std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits.cast::<u8>(), bgra.len());
+        let mask = CreateBitmap(size as i32, size as i32, 1, 1, std::ptr::null());
+        let info = ICONINFO { fIcon: 1, xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: color };
+        let icon = CreateIconIndirect(&info);
+        DeleteObject(color as _);
+        DeleteObject(mask as _);
+        icon
+    }
+}
+
+fn data(hwnd: HWND, s: &State) -> NOTIFYICONDATAW {
+    let mut d: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
+    d.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+    d.hWnd = hwnd;
+    d.uID = 1;
+    d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    d.uCallbackMessage = WM_TRAY;
+    d.hIcon = s.icons[s.connected as usize];
+    for (dst, c) in d.szTip.iter_mut().zip(s.tip.encode_utf16().take(127)) {
+        *dst = c;
+    }
+    d
+}
+
+unsafe fn menu(hwnd: HWND, busy: bool) -> Option<TrayEvent> {
+    let m = CreatePopupMenu();
+    let items = [(1usize, "Open MiniNord"), (2, if busy { "Disconnect" } else { "Connect" }), (3, "Quit")];
+    for (id, label) in items {
+        let w = wide(label);
+        AppendMenuW(m, MF_STRING, id, w.as_ptr());
+    }
+    let mut p = POINT { x: 0, y: 0 };
+    GetCursorPos(&mut p);
+    SetForegroundWindow(hwnd);
+    let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd, std::ptr::null());
+    DestroyMenu(m);
+    match id {
+        1 => Some(TrayEvent::Open),
+        2 => Some(TrayEvent::Toggle),
+        3 => Some(TrayEvent::Quit),
+        _ => None,
+    }
+}
+
+unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let mut event = None;
+    if msg == WM_SHOW || (msg == WM_TRAY && l as u32 == WM_LBUTTONUP) {
+        event = Some(TrayEvent::Open);
+    } else if msg == WM_TRAY && l as u32 == WM_RBUTTONUP {
+        // Don't hold the borrow while the menu runs its own message loop.
+        let busy = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.busy));
+        event = menu(hwnd, busy);
+    } else {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow().as_ref() {
+                if msg == s.taskbar_created {
+                    Shell_NotifyIconW(NIM_ADD, &data(hwnd, s)); // Explorer restarted
+                }
+            }
+        });
+    }
+    if let Some(e) = event {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow().as_ref() {
+                (s.handler)(e)
+            }
+        });
+        return 0;
+    }
+    DefWindowProcW(hwnd, msg, w, l)
+}
+
+/// Lives on the UI thread; that thread's message loop drives it.
+pub struct Tray(HWND);
+
+impl Tray {
+    pub fn new(handler: impl Fn(TrayEvent) + 'static) -> Tray {
+        unsafe {
+            let class = wide(CLASS);
+            let mut wc: WNDCLASSW = std::mem::zeroed();
+            wc.lpfnWndProc = Some(proc);
+            wc.hInstance = GetModuleHandleW(std::ptr::null());
+            wc.lpszClassName = class.as_ptr();
+            RegisterClassW(&wc);
+            let hwnd = CreateWindowExW(0, class.as_ptr(), class.as_ptr(), 0, 0, 0, 0, 0, null_mut(), null_mut(), wc.hInstance, std::ptr::null());
+            let size = GetSystemMetrics(SM_CXSMICON).max(16) as u32;
+            let tb = wide("TaskbarCreated");
+            let state = State {
+                icons: [make_icon(size, false), make_icon(size, true)],
+                connected: false,
+                busy: false,
+                tip: "MiniNord: not connected".into(),
+                taskbar_created: RegisterWindowMessageW(tb.as_ptr()),
+                handler: Box::new(handler),
+            };
+            Shell_NotifyIconW(NIM_ADD, &data(hwnd, &state));
+            STATE.with(|s| *s.borrow_mut() = Some(state));
+            Tray(hwnd)
+        }
+    }
+
+    pub fn set(&self, connected: bool, busy: bool, tip: &str) {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                s.connected = connected;
+                s.busy = busy;
+                s.tip = tip.into();
+                unsafe { Shell_NotifyIconW(NIM_MODIFY, &data(self.0, s)) };
+            }
+        });
+    }
+}
+
+impl Drop for Tray {
+    fn drop(&mut self) {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow().as_ref() {
+                unsafe { Shell_NotifyIconW(NIM_DELETE, &data(self.0, s)) };
+            }
+        });
+    }
+}

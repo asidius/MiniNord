@@ -1,0 +1,42 @@
+//! Everything that talks to Windows.
+pub mod firewall;
+pub mod split;
+pub mod system;
+pub mod tray;
+pub mod tunnel;
+
+pub use system::{acquire_single_instance, pick_exe, protect, running_apps, set_auto_start, unprotect};
+pub use tray::{Tray, TrayEvent};
+pub use tunnel::{cleanup_leftovers, unblock, Session};
+
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+pub fn check(code: u32, what: &str) -> Result<(), String> {
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(format!("{what} failed (0x{code:08x})"))
+    }
+}
+
+pub fn last_error(what: &str) -> String {
+    format!("{what} failed (0x{:08x})", unsafe { windows_sys::Win32::Foundation::GetLastError() })
+}
+
+/// Admin-only folder for the drivers and the auto-start copy of the app.
+pub fn install_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_else(|| r"C:\Program Files".into())).join("MiniNord")
+}
+
+/// Write an embedded file into the install folder unless it is already identical.
+pub fn extract(name: &str, data: &[u8]) -> Result<std::path::PathBuf, String> {
+    let path = install_dir().join(name);
+    if std::fs::read(&path).map(|d| d == data).unwrap_or(false) {
+        return Ok(path);
+    }
+    std::fs::create_dir_all(install_dir()).map_err(|e| format!("Can't create install folder: {e}"))?;
+    std::fs::write(&path, data).map_err(|e| format!("Can't write {name}: {e}"))?;
+    Ok(path)
+}

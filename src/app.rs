@@ -1,0 +1,406 @@
+//! UI glue. Everything here runs on the UI thread.
+use crate::{config::{self, Settings, Target}, engine::{self, Command, Status}, nord::{self, Country, Server}, platform, platform::{Tray, TrayEvent}};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::{cell::RefCell, rc::Rc, sync::mpsc::{channel, Sender}};
+
+slint::include_modules!();
+
+struct App {
+    window: Option<MainWindow>,
+    tray: Tray,
+    engine: Sender<Command>,
+    worker: Option<std::thread::JoinHandle<()>>,
+    settings: Settings,
+    countries: Vec<Country>,
+    /// Country whose servers are listed, with those servers once loaded.
+    open: Option<(u32, Vec<Server>)>,
+    search: String,
+    status: Status,
+    message: String,
+    busy: bool,
+}
+
+thread_local!(static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) });
+
+/// Run `f` against the app. Safe to queue from any thread via `later`.
+fn with(f: impl FnOnce(&mut App)) {
+    let app = APP.with(|a| a.borrow().clone());
+    if let Some(app) = app {
+        // Busy only if a modal dialog re-entered the event loop; drop the event.
+        if let Ok(mut a) = app.try_borrow_mut() {
+            f(&mut a);
+        }
+    }
+}
+
+fn later(f: impl FnOnce(&mut App) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || with(f));
+}
+
+fn row(title: impl Into<SharedString>, detail: impl Into<SharedString>, kind: i32, id: i32, default: bool) -> Row {
+    Row { title: title.into(), detail: detail.into(), kind, id, default }
+}
+
+fn file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+
+fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
+    ModelRc::new(VecModel::from(v))
+}
+
+const KIND_FASTEST: i32 = 0;
+const KIND_COUNTRY: i32 = 1;
+const KIND_SERVER: i32 = 2;
+
+impl App {
+    fn rows(&self) -> Vec<Row> {
+        let q = self.search.to_lowercase();
+        let target = &self.settings.default_target;
+        let mut out = Vec::new();
+        if let Some((id, servers)) = &self.open {
+            let name = self.countries.iter().find(|c| c.id == *id).map(|c| c.name.clone()).unwrap_or_default();
+            out.push(row(format!("Fastest in {name}"), "Picked by Nord", KIND_COUNTRY, *id as i32, matches!(target, Target::Country(c, _) if c == id)));
+            for (i, s) in servers.iter().enumerate() {
+                if q.is_empty() || s.name.to_lowercase().contains(&q) || s.city.to_lowercase().contains(&q) || s.hostname.contains(&q) {
+                    out.push(row(&s.name, format!("{} · {}% load", s.city, s.load), KIND_SERVER, i as i32, matches!(target, Target::Server(t) if t.hostname == s.hostname)));
+                }
+            }
+        } else {
+            if q.is_empty() {
+                out.push(row("Fastest server", "Anywhere", KIND_FASTEST, 0, *target == Target::Fastest));
+            }
+            // Alphabetical.
+            let mut list: Vec<&Country> = self.countries.iter().filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q) || c.code.to_lowercase() == q || c.cities.iter().any(|x| x.name.to_lowercase().contains(&q))).collect();
+            list.sort_by_key(|c| c.name.clone());
+            for c in list {
+                let detail = if c.server_count == 1 { "1 server".into() } else { format!("{} servers", c.server_count) };
+                out.push(row(&c.name, detail, KIND_COUNTRY, c.id as i32, matches!(target, Target::Country(id, _) if *id == c.id)));
+            }
+        }
+        out
+    }
+
+    fn refresh(&self) {
+        let (state, title, detail) = match &self.status {
+            Status::Off => (0, "Not connected".to_string(), format!("Default: {}", self.settings.default_target.label())),
+            Status::Connecting(n) => (1, "Connecting".to_string(), n.clone()),
+            Status::Connected(s) => (2, "Connected".to_string(), format!("{} · {}", s.name, s.city)),
+            Status::Waiting { reason, blocked } => (1, if *blocked { "Internet blocked" } else { "Reconnecting" }.to_string(), reason.clone()),
+        };
+        self.tray.set(state == 2, state != 0, &format!("MiniNord: {title}"));
+        let Some(w) = &self.window else { return };
+        w.set_state(state);
+        w.set_status_title(title.into());
+        w.set_status_detail(detail.into());
+        w.set_message(self.message.as_str().into());
+        w.set_busy(self.busy);
+        w.set_logged_in(config::load_key().is_some());
+        let s = &self.settings;
+        w.set_auto_start(s.auto_start);
+        w.set_auto_connect(s.auto_connect);
+        w.set_kill_switch(s.kill_switch);
+        w.set_leak_protection(s.leak_protection);
+        w.set_allow_lan(s.allow_lan);
+        w.set_split_enabled(s.split_enabled);
+        w.set_split_apps(model(s.split_apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
+        w.set_country_open(self.open.is_some());
+        w.set_list_title(self.open.as_ref().and_then(|(id, _)| self.countries.iter().find(|c| c.id == *id)).map(|c| c.name.clone()).unwrap_or_default().into());
+        w.set_rows(model(self.rows()));
+    }
+
+    fn connect(&mut self, target: Option<Target>) {
+        if config::load_key().is_none() {
+            self.message = "Add your access token first".into();
+        } else {
+            let mut s = self.settings.clone();
+            if let Some(t) = target {
+                s.default_target = t;
+            }
+            self.message.clear();
+            let _ = self.engine.send(Command::Connect(s));
+        }
+        self.refresh();
+    }
+
+    fn toggle(&mut self) {
+        if self.status == Status::Off {
+            self.connect(None);
+        } else {
+            let _ = self.engine.send(Command::Disconnect);
+        }
+    }
+
+    fn target_of(&self, kind: i32, id: i32) -> Option<Target> {
+        match kind {
+            KIND_FASTEST => Some(Target::Fastest),
+            KIND_COUNTRY => self.countries.iter().find(|c| c.id as i32 == id).map(|c| Target::Country(c.id, c.name.clone())),
+            _ => self.open.as_ref().and_then(|(_, s)| s.get(id as usize)).map(|s| Target::Server(s.clone())),
+        }
+    }
+
+    fn open_country(&mut self, id: u32) {
+        self.open = Some((id, Vec::new()));
+        self.search.clear();
+        self.busy = true;
+        self.message.clear();
+        if let Some(w) = &self.window {
+            w.set_search(SharedString::new());
+        }
+        std::thread::spawn(move || {
+            let result = nord::servers(Some(id), 5000);
+            later(move |a| {
+                if a.open.as_ref().is_some_and(|o| o.0 == id) {
+                    a.busy = false;
+                    match result {
+                        Ok(mut list) => {
+                            list.sort_by(|x, y| (x.load, &x.name).cmp(&(y.load, &y.name)));
+                            a.open = Some((id, list));
+                        }
+                        Err(e) => a.message = e,
+                    }
+                    a.refresh();
+                }
+            });
+        });
+        self.refresh();
+    }
+
+    fn fetch_countries(&self) {
+        std::thread::spawn(|| {
+            let result = nord::countries();
+            later(move |a| {
+                match result {
+                    Ok(c) => {
+                        config::save_countries(&c);
+                        a.countries = c;
+                    }
+                    Err(e) if a.countries.is_empty() => a.message = e,
+                    Err(_) => {}
+                }
+                a.refresh();
+            });
+        });
+    }
+
+    fn login(&mut self, token: String) {
+        if token.trim().is_empty() || self.busy {
+            return;
+        }
+        self.busy = true;
+        self.message.clear();
+        self.refresh();
+        std::thread::spawn(move || {
+            let result = nord::private_key(&token).and_then(|k| config::save_key(&k));
+            later(move |a| {
+                a.busy = false;
+                match result {
+                    Ok(()) => {
+                        if a.countries.is_empty() {
+                            a.fetch_countries();
+                        }
+                    }
+                    Err(e) => a.message = e,
+                }
+                a.refresh();
+            });
+        });
+    }
+
+    /// Save a settings change and push it to a live connection.
+    fn change(&mut self, reconnect: bool, f: impl FnOnce(&mut Settings)) {
+        f(&mut self.settings);
+        config::save(&self.settings);
+        if self.status != Status::Off {
+            let cmd = if reconnect {
+                // Stay on the current server.
+                let mut s = self.settings.clone();
+                if let Some(l) = &s.last_server {
+                    s.default_target = Target::Server(l.clone());
+                }
+                Command::Connect(s)
+            } else {
+                Command::Update(self.settings.clone())
+            };
+            let _ = self.engine.send(cmd);
+        }
+        self.refresh();
+    }
+
+    fn set_option(&mut self, name: &str, on: bool) {
+        match name {
+            "auto-start" => match platform::set_auto_start(on) {
+                Ok(()) => self.change(false, |s| s.auto_start = on),
+                Err(e) => {
+                    self.message = e;
+                    self.refresh();
+                }
+            },
+            "auto-connect" => self.change(false, |s| s.auto_connect = on),
+            "kill-switch" => self.change(true, |s| s.kill_switch = on),
+            "leak-protection" => self.change(true, |s| s.leak_protection = on),
+            "allow-lan" => self.change(true, |s| s.allow_lan = on),
+            "split" => self.change(false, |s| s.split_enabled = on),
+            _ => {}
+        }
+    }
+
+    fn add_app(&mut self, path: String) {
+        if !self.settings.split_apps.iter().any(|p| p.eq_ignore_ascii_case(&path)) {
+            self.change(false, |s| s.split_apps.push(path));
+        }
+    }
+
+    fn status_changed(&mut self, status: Status, warning: Option<String>) {
+        if let Status::Connected(server) = &status {
+            self.settings.last_server = Some(server.clone());
+            config::save(&self.settings);
+        }
+        self.message = warning.unwrap_or_default();
+        self.status = status;
+        self.refresh();
+    }
+
+    fn show(&mut self) {
+        if self.window.is_none() {
+            match build_window() {
+                Ok(w) => self.window = Some(w),
+                Err(e) => {
+                    eprintln!("MiniNord: {e}");
+                    return;
+                }
+            }
+        }
+        self.refresh();
+        if let Some(w) = &self.window {
+            let _ = w.show();
+            w.window().set_minimized(false);
+        }
+    }
+
+    fn quit(&mut self) {
+        let _ = self.engine.send(Command::Quit);
+        if let Some(w) = self.worker.take() {
+            let _ = w.join();
+        }
+        let _ = slint::quit_event_loop();
+    }
+}
+
+fn build_window() -> Result<MainWindow, slint::PlatformError> {
+    let w = MainWindow::new()?;
+    w.on_toggle(|| with(App::toggle));
+    w.on_login(|t| with(|a| a.login(t.into())));
+    w.on_logout(|| {
+        with(|a| {
+            let _ = a.engine.send(Command::Disconnect);
+            config::forget_key();
+            a.refresh();
+        })
+    });
+    w.on_search_edited(|s| {
+        with(|a| {
+            a.search = s.into();
+            if let Some(w) = &a.window {
+                w.set_rows(model(a.rows()));
+            }
+        })
+    });
+    w.on_back(|| {
+        with(|a| {
+            a.open = None;
+            a.busy = false;
+            a.search.clear();
+            if let Some(w) = &a.window {
+                w.set_search(SharedString::new());
+            }
+            a.refresh();
+        })
+    });
+    // Clicking a country opens it; anything else connects.
+    w.on_pick(|kind, id| {
+        later(move |a| {
+            if kind == KIND_COUNTRY && a.open.is_none() {
+                a.open_country(id as u32);
+            } else if let Some(t) = a.target_of(kind, id) {
+                a.connect(Some(t));
+            }
+        })
+    });
+    w.on_make_default(|kind, id| {
+        later(move |a| {
+            if let Some(t) = a.target_of(kind, id) {
+                a.change(false, |s| s.default_target = t);
+            }
+        })
+    });
+    w.on_set_option(|name, on| with(|a| a.set_option(&name, on)));
+    // The file dialog runs its own message loop, so the app isn't borrowed here.
+    w.on_browse_app(|| {
+        if let Some(p) = platform::pick_exe() {
+            with(|a| a.add_app(p));
+        }
+    });
+    w.on_list_running(|| {
+        let apps = platform::running_apps();
+        with(|a| {
+            if let Some(w) = &a.window {
+                w.set_running(model(apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
+            }
+        })
+    });
+    w.on_add_app(|p| later(move |a| a.add_app(p.into())));
+    w.on_remove_app(|p| {
+        let p = String::from(p);
+        later(move |a| a.change(false, |s| s.split_apps.retain(|x| *x != p)))
+    });
+    // Closing drops the window to free its memory; the tray keeps running.
+    w.window().on_close_requested(|| {
+        later(|a| {
+            a.window = None;
+            a.open = None;
+            a.search.clear();
+        });
+        slint::CloseRequestResponse::HideWindow
+    });
+    Ok(w)
+}
+
+pub fn run(start_in_tray: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let (tx, rx) = channel();
+    let worker = std::thread::spawn(move || engine::run(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
+    let tray = Tray::new(|event| {
+        // Deferred: the tray window procedure must not be re-entered.
+        later(move |a| match event {
+            TrayEvent::Open => a.show(),
+            TrayEvent::Toggle => a.toggle(),
+            TrayEvent::Quit => a.quit(),
+        })
+    });
+    let settings = config::load();
+    let auto = settings.auto_connect && config::load_key().is_some();
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false }));
+    APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+    {
+        let mut a = app.borrow_mut();
+        if !start_in_tray || config::load_key().is_none() {
+            a.show();
+            // Make sure the window exists before the loop starts.
+            if a.window.is_none() {
+                return Err("The window couldn't be created".into());
+            }
+        } else {
+            a.refresh();
+        }
+    }
+    // Queued so they run inside the event loop.
+    later(move |a| {
+        a.fetch_countries();
+        if auto {
+            a.connect(None);
+        }
+    });
+    slint::run_event_loop_until_quit()?;
+    APP.with(|a| a.borrow_mut().take());
+    Ok(())
+}

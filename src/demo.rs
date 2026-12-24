@@ -1,0 +1,51 @@
+//! Non-Windows stand-in so the UI can be run and screenshotted on Linux.
+//! It never touches the network.
+use crate::{config::Settings, nord::Server};
+
+#[derive(Clone, Copy)]
+pub enum TrayEvent {
+    Open,
+    Toggle,
+    Quit,
+}
+pub struct Tray;
+impl Tray {
+    pub fn new(_: impl Fn(TrayEvent) + 'static) -> Tray {
+        Tray
+    }
+    pub fn set(&self, _: bool, _: bool, _: &str) {}
+}
+pub struct Session {
+    pub warning: Option<String>,
+}
+impl Session {
+    pub fn connect(_: &Server, _: &str, _: &Settings) -> Result<Session, String> {
+        Ok(Session { warning: None })
+    }
+    pub fn set_split(&mut self, _: &[String]) -> Result<(), String> {
+        Ok(())
+    }
+    pub fn healthy(&mut self) -> bool {
+        true
+    }
+}
+pub fn unblock() {}
+pub fn cleanup_leftovers() {}
+pub fn acquire_single_instance() -> bool {
+    true
+}
+pub fn set_auto_start(_: bool) -> Result<(), String> {
+    Ok(())
+}
+pub fn protect(d: &[u8]) -> Option<Vec<u8>> {
+    Some(d.to_vec())
+}
+pub fn unprotect(d: &[u8]) -> Option<Vec<u8>> {
+    Some(d.to_vec())
+}
+pub fn pick_exe() -> Option<String> {
+    None
+}
+pub fn running_apps() -> Vec<String> {
+    vec![r"C:\Users\me\AppData\Local\Discord\app-1.0\Discord.exe".into(), r"C:\Program Files (x86)\Steam\steam.exe".into()]
+}
