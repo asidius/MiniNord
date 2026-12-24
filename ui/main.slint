@@ -180,6 +180,7 @@ export component MainWindow inherits Window {
     callback add-app(string);
     callback remove-app(string);
     in property <image> mascot;
+    in property <bool> linux;
     in property <bool> update-ready;
     in property <string> update-note;
     in property <string> version;
@@ -447,7 +448,7 @@ export component MainWindow inherits Window {
             }
             HorizontalLayout {
                 spacing: 8px;
-                Button {
+                if !root.linux: Button {
                     horizontal-stretch: 1;
                     text: "BROWSE";
                     preferred-width: 0;
@@ -513,7 +514,7 @@ export component MainWindow inherits Window {
                 alignment: start;
                 spacing: 8px;
                 padding-right: 14px;
-                Toggle { title: "Start with Windows"; hint: "Opens in the tray at sign-in"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
+                Toggle { title: root.linux ? "Start at login" : "Start with Windows"; hint: "Opens in the tray at sign-in"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
                 Toggle { title: "Auto connect"; hint: "Connect to the default when the app starts"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Kill switch"; hint: "Block the internet if the VPN drops"; on: root.kill-switch; flipped(v) => { root.set-option("kill-switch", v); } }
                 Toggle { title: "Leak protection"; hint: "Nord DNS only, IPv6 blocked"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }

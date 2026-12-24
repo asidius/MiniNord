@@ -1,0 +1,7 @@
+[Unit]
+Description=MiniNord VPN service
+Requires=mininord.socket
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/mininord --daemon

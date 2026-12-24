@@ -1,0 +1,10 @@
+[Unit]
+Description=MiniNord VPN socket
+
+[Socket]
+ListenStream=/run/mininord.sock
+SocketMode=0660
+SocketGroup=wheel
+
+[Install]
+WantedBy=sockets.target

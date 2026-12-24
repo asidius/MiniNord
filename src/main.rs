@@ -1,10 +1,12 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-#![cfg_attr(not(windows), allow(dead_code))]
+#![cfg_attr(feature = "demo", allow(dead_code, unused_imports))]
 
 mod app;
 mod config;
-#[cfg(not(windows))]
+#[cfg(feature = "demo")]
 mod demo;
+#[cfg(all(target_os = "linux", not(feature = "demo")))]
+mod linux;
 mod engine;
 mod icon;
 mod nord;
@@ -14,14 +16,25 @@ mod update;
 #[cfg(windows)]
 mod win;
 
-#[cfg(not(windows))]
+#[cfg(feature = "demo")]
 use demo as platform;
+#[cfg(all(target_os = "linux", not(feature = "demo")))]
+use linux as platform;
 #[cfg(windows)]
 use win as platform;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let has = |f: &str| args.iter().any(|a| a == f);
+    // The root service that does the networking on Linux.
+    #[cfg(all(target_os = "linux", not(feature = "demo")))]
+    if has("--daemon") {
+        if let Err(e) = linux::daemon() {
+            eprintln!("mininordd: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     // Used by the uninstaller.
     if has("--cleanup") {
         platform::cleanup_leftovers();

@@ -1,8 +1,8 @@
 # MiniNord
 
-Small NordVPN (NordLynx/WireGuard) client for Windows 10/11 64-bit. Unofficial: not made or endorsed by Nord.
+Small NordVPN (NordLynx/WireGuard) client for Windows 10/11 64-bit and Arch-based Linux. Unofficial: not made or endorsed by Nord.
 
-**Status: compiles and unit tests pass. Not yet tested on a real Windows PC or Nord account.**
+**Status: builds and unit tests pass. Not yet tested against a real Nord account on Windows or Linux.**
 
 ## Install
 1. Uninstall the Mullvad app if installed (same split tunnel driver).
@@ -11,6 +11,17 @@ Small NordVPN (NordLynx/WireGuard) client for Windows 10/11 64-bit. Unofficial: 
 4. Paste an access token: Nord Account > NordVPN > Advanced settings > Get access token.
 
 Needs an active NordVPN subscription.
+
+## Install (Arch, CachyOS, Omarchy)
+Download `mininord-x86_64.pkg.tar.zst` from the latest [release](https://github.com/asidius/MiniNord/releases/latest), then in that folder:
+
+    sudo pacman -U mininord-x86_64.pkg.tar.zst
+
+Or build from a clone: `cd linux && makepkg -si`.
+
+Open MiniNord from the app launcher. Your user must be in the `wheel` group. The window runs as you; a root service (`mininord.socket`) does the networking and stops when you quit the app. Updates from the app ask for your password (needs a polkit agent). The tray icon needs a bar with a tray, such as Waybar.
+
+Linux notes: split tunnel apps are picked from the running list; connections they had open before being added stay in the VPN until reopened.
 
 ## Features
 - All countries and WireGuard servers, search, default server
@@ -25,7 +36,7 @@ Needs an active NordVPN subscription.
 - After a crash, starting MiniNord again removes the kill switch block. A reboot also clears it.
 
 ## Build
-`cargo build --release --target x86_64-pc-windows-gnu` (needs mingw-w64). On Linux, `cargo run` opens a UI-only demo.
+`cargo build --release --target x86_64-pc-windows-gnu` (needs mingw-w64). On Linux, `cargo run --features demo` opens a UI-only demo.
 
 ## Third-party files (`vendor/`, `assets/fonts/`)
 - JetBrains Mono, SIL Open Font License 1.1.

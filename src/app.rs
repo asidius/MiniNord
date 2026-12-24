@@ -1,5 +1,5 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{config::{self, Settings, Target}, engine::{self, Command, Status}, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
+use crate::{config::{self, Settings, Target}, engine::{Command, Status}, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::mpsc::{channel, Sender}};
@@ -374,7 +374,10 @@ impl App {
 
 fn build_window() -> Result<MainWindow, slint::PlatformError> {
     let w = MainWindow::new()?;
+    #[cfg(target_os = "linux")]
+    let _ = slint::set_xdg_app_id("mininord");
     let pixels = slint::SharedPixelBuffer::clone_from_slice(include_bytes!("../assets/mascot.rgba"), 80, 80);
+    w.set_linux(cfg!(target_os = "linux"));
     w.set_mascot(slint::Image::from_rgba8(pixels));
     w.on_toggle(|| with(App::toggle));
     w.on_login(|t| with(|a| a.login(t.into())));
@@ -489,7 +492,7 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
 
 pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::error::Error>> {
     let (tx, rx) = channel();
-    let worker = std::thread::spawn(move || engine::run(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
+    let worker = std::thread::spawn(move || platform::run_engine(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
     let tray = Tray::new(|event| {
         // Deferred: the tray window procedure must not be re-entered.
         later(move |a| match event {

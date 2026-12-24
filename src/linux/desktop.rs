@@ -1,0 +1,158 @@
+//! The user-session side: tray, auto start, single instance, app list.
+use ksni::blocking::TrayMethods;
+use std::{io::Write, os::unix::{fs::MetadataExt, net::{UnixListener, UnixStream}}, path::PathBuf, process::Command, sync::{Arc, OnceLock}};
+
+#[derive(Clone, Copy)]
+pub enum TrayEvent {
+    Open,
+    Toggle,
+    Quit,
+}
+
+type Handler = Arc<dyn Fn(TrayEvent) + Send + Sync>;
+static HANDLER: OnceLock<Handler> = OnceLock::new();
+
+struct Item {
+    connected: bool,
+    busy: bool,
+    tip: String,
+    handler: Handler,
+}
+
+impl ksni::Tray for Item {
+    fn id(&self) -> String {
+        "mininord".into()
+    }
+    fn title(&self) -> String {
+        self.tip.clone()
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip { title: self.tip.clone(), ..Default::default() }
+    }
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        let logo = std::fs::read(crate::config::dir().join("tray-logo.png")).ok();
+        [16, 32, 64]
+            .map(|n| {
+                let mut data = logo.as_deref().and_then(|d| crate::icon::from_png(d, n, self.connected)).unwrap_or_else(|| crate::icon::rgba(n, self.connected));
+                for p in data.chunks_exact_mut(4) {
+                    p.rotate_right(1); // RGBA to ARGB
+                }
+                ksni::Icon { width: n as i32, height: n as i32, data }
+            })
+            .into()
+    }
+    fn activate(&mut self, _: i32, _: i32) {
+        (self.handler)(TrayEvent::Open)
+    }
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        use ksni::menu::StandardItem;
+        let item = |label: &str, e: TrayEvent| StandardItem { label: label.into(), activate: Box::new(move |t: &mut Item| (t.handler)(e)), ..Default::default() }.into();
+        vec![item("Open MiniNord", TrayEvent::Open), item(if self.busy { "Disconnect" } else { "Connect" }, TrayEvent::Toggle), item("Quit", TrayEvent::Quit)]
+    }
+}
+
+/// None when no tray host is running.
+pub struct Tray(Option<ksni::blocking::Handle<Item>>);
+
+impl Tray {
+    pub fn new(handler: impl Fn(TrayEvent) + Send + Sync + 'static) -> Tray {
+        let handler: Handler = Arc::new(handler);
+        let _ = HANDLER.set(handler.clone());
+        let item = Item { connected: false, busy: false, tip: "MiniNord: not connected".into(), handler };
+        // Waybar may start after us, so don't give up without a host.
+        Tray(item.assume_sni_available(true).spawn().ok())
+    }
+    pub fn set(&self, connected: bool, busy: bool, tip: &str) {
+        if let Some(h) = &self.0 {
+            h.update(|t| {
+                t.connected = connected;
+                t.busy = busy;
+                t.tip = tip.into();
+            });
+        }
+    }
+    pub fn reload_icons(&self) {
+        if let Some(h) = &self.0 {
+            h.update(|_| {});
+        }
+    }
+}
+
+fn runtime_dir() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(crate::config::dir)
+}
+
+/// False if MiniNord already runs; it is asked to show its window.
+pub fn acquire_single_instance() -> bool {
+    let path = runtime_dir().join("mininord-gui.sock");
+    if let Ok(mut other) = UnixStream::connect(&path) {
+        let _ = other.write_all(b"show");
+        return false;
+    }
+    let _ = std::fs::create_dir_all(runtime_dir());
+    let _ = std::fs::remove_file(&path);
+    if let Ok(listener) = UnixListener::bind(&path) {
+        std::thread::spawn(move || {
+            for mut c in listener.incoming().flatten() {
+                let mut text = String::new();
+                if std::io::Read::read_to_string(&mut c, &mut text).is_ok() && text == "show" {
+                    if let Some(h) = HANDLER.get() {
+                        h(TrayEvent::Open);
+                    }
+                }
+            }
+        });
+    }
+    true
+}
+
+pub fn set_auto_start(on: bool) -> Result<(), String> {
+    let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
+    let file = base.join("autostart/mininord.desktop");
+    if !on {
+        let _ = std::fs::remove_file(file);
+        return Ok(());
+    }
+    std::fs::create_dir_all(base.join("autostart")).map_err(|e| e.to_string())?;
+    std::fs::write(file, "[Desktop Entry]\nType=Application\nName=MiniNord\nExec=/usr/bin/mininord --tray\nIcon=mininord\n").map_err(|e| e.to_string())
+}
+
+/// The key file is already private to the user (mode 0600).
+pub fn protect(d: &[u8]) -> Option<Vec<u8>> {
+    Some(d.to_vec())
+}
+pub fn unprotect(d: &[u8]) -> Option<Vec<u8>> {
+    Some(d.to_vec())
+}
+
+/// Linux apps are picked from the running list instead.
+pub fn pick_exe() -> Option<String> {
+    None
+}
+
+pub fn pick_logo() -> Option<String> {
+    let dialogs: [(&str, &[&str]); 2] = [("zenity", &["--file-selection", "--file-filter=Images | *.png *.ico"]), ("kdialog", &["--getopenfilename", ".", "*.png *.ico"])];
+    let (name, args) = dialogs.into_iter().find(|(n, _)| std::path::Path::new("/usr/bin").join(n).exists())?;
+    let out = Command::new(name).args(args).output().ok()?;
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !path.is_empty()).then_some(path)
+}
+
+/// Programs this user is running, minus shells and desktop plumbing.
+pub fn running_apps() -> Vec<String> {
+    const SKIP: [&str; 14] = ["bash", "zsh", "fish", "sh", "dash", "systemd", "(sd-pam)", "dbus-daemon", "dbus-broker", "dbus-broker-launch", "pipewire", "wireplumber", "mininord", "Hyprland"];
+    let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
+    let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+    let mut out: Vec<String> = dir
+        .flatten()
+        .filter(|e| e.metadata().is_ok_and(|m| m.uid() == uid))
+        .filter_map(|e| super::tunnel::app_of(e.file_name().to_str()?.parse().ok()?))
+        .filter(|a| {
+            let name = a.rsplit('/').next().unwrap_or(a);
+            !SKIP.contains(&name) && !name.starts_with("xdg-") && !a.starts_with("/usr/lib/systemd")
+        })
+        .collect();
+    out.sort_by_key(|p| p.rsplit('/').next().unwrap_or(p).to_lowercase());
+    out.dedup();
+    out
+}

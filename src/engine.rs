@@ -2,6 +2,7 @@
 use crate::{config::{self, Settings, Target}, nord::{self, Server}, platform};
 use std::{sync::mpsc::{Receiver, RecvTimeoutError}, time::{Duration, Instant}};
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Command {
     Connect(Settings),
     Disconnect,
@@ -10,7 +11,7 @@ pub enum Command {
     Quit,
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Status {
     Off,
     Connecting(String),

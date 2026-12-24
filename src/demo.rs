@@ -2,6 +2,8 @@
 //! It never touches the network.
 use crate::{config::Settings, nord::Server};
 
+pub use crate::engine::run as run_engine;
+
 #[derive(Clone, Copy)]
 pub enum TrayEvent {
     Open,

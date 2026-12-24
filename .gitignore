@@ -2,3 +2,6 @@
 /dist
 *.token
 /MiniNord*.exe
+/linux/pkg
+/linux/src
+/linux/*.pkg.tar.zst

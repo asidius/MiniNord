@@ -62,6 +62,8 @@ fn write(name: &str, data: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir())?;
     let tmp = dir().join(format!("{name}.tmp"));
     std::fs::write(&tmp, data)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     std::fs::rename(tmp, dir().join(name))
 }
 

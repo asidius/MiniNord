@@ -25,6 +25,14 @@ features = [
   "Win32_System_Memory",
 ]
 
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
+libc = "0.2"
+
+[features]
+# UI only, no networking changes: used for screenshots.
+demo = []
+
 [build-dependencies]
 slint-build = "1.19"
 

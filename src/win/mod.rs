@@ -9,6 +9,8 @@ pub use system::{acquire_single_instance, pick_exe, pick_logo, protect, running_
 pub use tray::{Tray, TrayEvent};
 pub use tunnel::{cleanup_leftovers, unblock, Session};
 
+pub use crate::engine::run as run_engine;
+
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }

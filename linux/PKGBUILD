@@ -1,0 +1,26 @@
+pkgname=mininord
+pkgver=0.1.${MININORD_BUILD:-0}
+pkgrel=1
+pkgdesc="Minimal NordVPN (NordLynx) client, unofficial"
+arch=(x86_64)
+url="https://github.com/asidius/MiniNord"
+license=(custom)
+depends=(wireguard-tools iproute2 nftables polkit fontconfig libxkbcommon wayland)
+makedepends=(cargo)
+optdepends=('zenity: choose a custom tray logo')
+options=(!debug !lto)
+install=mininord.install
+
+build() {
+    cd "$startdir/.."
+    cargo build --release --locked
+}
+
+package() {
+    cd "$startdir/.."
+    install -Dm755 target/release/mininord "$pkgdir/usr/bin/mininord"
+    install -Dm644 linux/mininord.service "$pkgdir/usr/lib/systemd/system/mininord.service"
+    install -Dm644 linux/mininord.socket "$pkgdir/usr/lib/systemd/system/mininord.socket"
+    install -Dm644 linux/mininord.desktop "$pkgdir/usr/share/applications/mininord.desktop"
+    install -Dm644 linux/mininord.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/mininord.png"
+}

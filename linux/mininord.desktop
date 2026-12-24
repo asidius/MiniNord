@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MiniNord
+Comment=Minimal NordVPN client
+Exec=/usr/bin/mininord
+Icon=mininord
+Categories=Network;
+StartupWMClass=mininord
