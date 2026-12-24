@@ -38,7 +38,7 @@ fn later(f: impl FnOnce(&mut App) + Send + 'static) {
 }
 
 fn row(title: impl Into<SharedString>, detail: impl Into<SharedString>, kind: i32, id: i32, default: bool) -> Row {
-    Row { title: title.into(), detail: detail.into(), kind, id, default }
+    Row { title: title.into(), detail: detail.into(), kind, id, default, tag: SharedString::new(), load: -1 }
 }
 
 fn file_name(path: &str) -> &str {
@@ -59,23 +59,23 @@ impl App {
         let target = &self.settings.default_target;
         let mut out = Vec::new();
         if let Some((id, servers)) = &self.open {
-            let name = self.countries.iter().find(|c| c.id == *id).map(|c| c.name.clone()).unwrap_or_default();
-            out.push(row(format!("Fastest in {name}"), "Picked by Nord", KIND_COUNTRY, *id as i32, matches!(target, Target::Country(c, _) if c == id)));
+            let (name, code) = self.countries.iter().find(|c| c.id == *id).map(|c| (c.name.clone(), c.code.clone())).unwrap_or_default();
+            out.push(Row { tag: code.as_str().into(), ..row(format!("Fastest in {name}"), "Picked by Nord", KIND_COUNTRY, *id as i32, matches!(target, Target::Country(c, _) if c == id)) });
             for (i, s) in servers.iter().enumerate() {
                 if q.is_empty() || s.name.to_lowercase().contains(&q) || s.city.to_lowercase().contains(&q) || s.hostname.contains(&q) {
-                    out.push(row(&s.name, format!("{} · {}% load", s.city, s.load), KIND_SERVER, i as i32, matches!(target, Target::Server(t) if t.hostname == s.hostname)));
+                    out.push(Row { tag: code.as_str().into(), load: s.load as i32, ..row(&s.name, format!("{} {}%", s.city, s.load), KIND_SERVER, i as i32, matches!(target, Target::Server(t) if t.hostname == s.hostname)) });
                 }
             }
         } else {
             if q.is_empty() {
-                out.push(row("Fastest server", "Anywhere", KIND_FASTEST, 0, *target == Target::Fastest));
+                out.push(Row { tag: "**".into(), ..row("Fastest server", "Anywhere", KIND_FASTEST, 0, *target == Target::Fastest) });
             }
             // Alphabetical.
             let mut list: Vec<&Country> = self.countries.iter().filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q) || c.code.to_lowercase() == q || c.cities.iter().any(|x| x.name.to_lowercase().contains(&q))).collect();
             list.sort_by_key(|c| c.name.clone());
             for c in list {
                 let detail = if c.server_count == 1 { "1 server".into() } else { format!("{} servers", c.server_count) };
-                out.push(row(&c.name, detail, KIND_COUNTRY, c.id as i32, matches!(target, Target::Country(id, _) if *id == c.id)));
+                out.push(Row { tag: c.code.as_str().into(), ..row(&c.name, detail, KIND_COUNTRY, c.id as i32, matches!(target, Target::Country(id, _) if *id == c.id)) });
             }
         }
         out

@@ -26,6 +26,7 @@ Needs an active NordVPN subscription.
 ## Build
 `cargo build --release --target x86_64-pc-windows-gnu` (needs mingw-w64). On Linux, `cargo run` opens a UI-only demo.
 
-## Third-party files (`vendor/`)
+## Third-party files (`vendor/`, `assets/fonts/`)
+- JetBrains Mono, SIL Open Font License 1.1.
 - `wireguard.dll`: WireGuardNT, (c) WireGuard LLC, prebuilt binaries licence.
 - `mullvad-split-tunnel.*`: Mullvad's signed driver, used under MPL-2.0. Source: https://github.com/mullvad/win-split-tunnel
