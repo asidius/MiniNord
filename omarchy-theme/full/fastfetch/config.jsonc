@@ -1,0 +1,14 @@
+{
+  "logo": { "type": "auto", "source": "~/.config/fastfetch/mininord.png", "width": 22, "height": 11, "padding": { "right": 4 } },
+  "display": { "separator": "  ", "color": { "keys": "34" } },
+  "modules": [
+    { "type": "os", "key": "os   " },
+    { "type": "wm", "key": "wm   " },
+    { "type": "shell", "key": "shell" },
+    { "type": "terminal", "key": "term " },
+    { "type": "command", "key": "theme", "text": "cat ~/.local/state/omarchy/current/theme.name" },
+    { "type": "command", "key": "vpn  ", "text": "[ -e /sys/class/net/mininord ] && { n=$(sed -n 2p /run/mininord.status 2>/dev/null); echo \"${n:-on} - connected\"; } || echo off" },
+    "break",
+    { "type": "colors", "symbol": "square" }
+  ]
+}

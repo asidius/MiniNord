@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "mininord.mascot",
+  "name": "MiniNord mascot",
+  "version": "1.0.0",
+  "author": "asidius",
+  "description": "Mascot button that opens the Omarchy menu",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Widget.qml" }
+}

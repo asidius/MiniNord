@@ -4,6 +4,19 @@ use std::{io::{BufRead, BufReader, Write}, os::{fd::FromRawFd, unix::net::{UnixL
 
 type Line = (Status, Option<String>);
 
+/// The connected server, readable by desktop widgets.
+fn publish(status: &Status) {
+    const FILE: &str = "/run/mininord.status";
+    match status {
+        Status::Connected(s) => {
+            let _ = std::fs::write(FILE, format!("{}\n{}\n", s.hostname, s.name));
+        }
+        _ => {
+            let _ = std::fs::remove_file(FILE);
+        }
+    }
+}
+
 pub fn daemon() -> Result<(), String> {
     // Keeps the key in /var/lib/MiniNord, readable by root only.
     std::env::set_var("APPDATA", "/var/lib");
@@ -29,6 +42,7 @@ pub fn daemon() -> Result<(), String> {
         let (client, last) = (client.clone(), last.clone());
         std::thread::spawn(move || {
             engine::run(rx, |status, warning| {
+                publish(&status);
                 let line = (status, warning);
                 send(&client, &line);
                 *last.lock().unwrap() = line;

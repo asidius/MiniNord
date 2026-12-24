@@ -1,0 +1,15 @@
+#!/bin/sh
+# Restores the bar and fastfetch as they were. The theme stays.
+cfg="$HOME/.config/omarchy"
+save="$cfg/mininord-backup"
+user=${USER:-$(id -un)}
+for p in menu notifications osd clock; do
+  [ -d "$cfg/plugins/$user.$p" ] && omarchy plugin remove "$user.$p"
+done
+rm -rf "$cfg"/plugins/mininord.*
+[ -f "$save/shell.json" ] && cp "$save/shell.json" "$cfg/shell.json"
+ff="$HOME/.config/fastfetch"
+rm -f "$ff/config.jsonc" "$ff/mininord.png"
+[ -f "$save/fastfetch.jsonc" ] && cp "$save/fastfetch.jsonc" "$ff/config.jsonc"
+rm -rf "$save"
+omarchy-restart-shell

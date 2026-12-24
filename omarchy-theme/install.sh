@@ -17,5 +17,5 @@ esac
 rm -rf "$dest/backgrounds"
 mkdir -p "$dest"
 cp -r "$src"/. "$dest"/
-rm "$dest/install.sh" "$dest/README.md"
+rm -rf "$dest/install.sh" "$dest/README.md" "$dest/full"
 omarchy theme set mininord

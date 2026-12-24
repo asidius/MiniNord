@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "mininord.desk",
+  "name": "MiniNord desk",
+  "version": "1.0.0",
+  "author": "asidius",
+  "description": "Window corner brackets and VPN notifications",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Service.qml" }
+}

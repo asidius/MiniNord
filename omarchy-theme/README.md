@@ -14,5 +14,20 @@ Run it again to update. Or from a clone of this repo:
 ./omarchy-theme/install.sh
 ```
 
-Changes colours, wallpapers, window borders, bar, launcher, menus, popups and notifications.
-Corner brackets, segmented meters and the VPN bar item are not included.
+This installs colours, wallpapers, window borders and shell colours only.
+
+## Full concept
+
+Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume) and the mascot in `fastfetch`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
+```
+
+Undo (restores your bar and fastfetch config):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/uninstall.sh | sh
+```
+
+This runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country code and server name need the latest MiniNord app. Run the install again after Omarchy updates.

@@ -49,7 +49,23 @@ A matching theme for Omarchy 4. Installs the theme only, not the app:
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
 ```
 
-Run it again to update. It sets colours, wallpapers, window borders, bar, launcher, menus, popups and notifications. Details: [omarchy-theme/](omarchy-theme/).
+Run it again to update. That is the theme only.
+
+### Full concept
+
+Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume) and the mascot in `fastfetch`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
+```
+
+Undo (restores your bar and fastfetch config):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/uninstall.sh | sh
+```
+
+This runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country code and server name need the latest MiniNord app. Run the install again after Omarchy updates.
 
 ## Limits
 - Kill switch does not cover the time between boot and sign-in.
