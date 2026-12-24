@@ -22,6 +22,12 @@ use win as platform;
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let has = |f: &str| args.iter().any(|a| a == f);
+    // Used by the uninstaller.
+    if has("--cleanup") {
+        platform::cleanup_leftovers();
+        let _ = platform::set_auto_start(false);
+        return;
+    }
     // After an update the previous copy may still be shutting down.
     let mut tries = if has("--updated") { 50 } else { 1 };
     while !platform::acquire_single_instance() {

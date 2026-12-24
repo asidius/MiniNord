@@ -1,42 +1,57 @@
-//! The app's own tray icon: a shield, Nord blue when connected, grey when not.
+//! The app's own tray icon, plus recolouring for a logo the user picks.
 pub const BLUE: [u8; 3] = [0x46, 0x87, 0xff];
 pub const GREY: [u8; 3] = [0x8b, 0x91, 0x9d];
 
-fn inside(x: f32, y: f32) -> bool {
-    // Unit square: flat-topped shield that narrows to a point.
-    if !(0.08..=0.96).contains(&y) {
-        return false;
-    }
-    let half = if y < 0.5 { 0.40 } else { 0.40 * (1.0 - ((y - 0.5) / 0.46).powi(2)).max(0.0).sqrt() };
-    (x - 0.5).abs() <= half
-}
+/// The mascot, 16x16. Her hair and eyes turn grey when disconnected.
+const SPRITE: [&[u8; 16]; 16] = [
+    b".o............o.",
+    b"oho..........oho",
+    b"ohho........ohho",
+    b"ohbhooooooooHbho",
+    b"ohhhHHhhhhhhhhho",
+    b"ohHHhhhhhhhhhhho",
+    b"ohhhhhhshhhshhho",
+    b"ohhshsssshssshho",
+    b"ohhsssssssssshho",
+    b"ohhssessssesshho",
+    b"ohhsesesseseshho",
+    b"ohhbbssmmssbbhho",
+    b"ohhosssmmsssohho",
+    b"ohho.osssso.ohho",
+    b"ohho.okiiko.ohho",
+    b".oo..okkkko..oo.",
+];
 
-fn tick(x: f32, y: f32) -> bool {
-    let seg = |ax: f32, ay: f32, bx: f32, by: f32| {
-        let (dx, dy) = (bx - ax, by - ay);
-        let t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
-        (x - ax - t * dx).hypot(y - ay - t * dy) < 0.065
+fn colour(c: u8, connected: bool) -> Option<[u8; 3]> {
+    let rgb: [u8; 3] = match c {
+        b'o' => [12, 18, 38],
+        b'h' => [70, 135, 255],
+        b'H' => [150, 190, 255],
+        b's' => [255, 226, 206],
+        b'b' => [255, 143, 163],
+        b'e' => [22, 40, 92],
+        b'i' => [70, 135, 255],
+        b'm' => [196, 82, 102],
+        b'k' => [30, 44, 82],
+        _ => return None,
     };
-    seg(0.33, 0.47, 0.45, 0.59) || seg(0.45, 0.59, 0.68, 0.35)
+    if !connected && b"hHdie".contains(&c) {
+        let l = ((rgb[0] as u32 * 30 + rgb[1] as u32 * 59 + rgb[2] as u32 * 11) / 100) as u8;
+        return Some([l, l, l.saturating_add(6)]);
+    }
+    Some(rgb)
 }
 
-/// Straight-alpha RGBA, 4x4 supersampled.
+/// Straight-alpha RGBA, nearest-pixel scaled so the art stays crisp.
 pub fn rgba(size: u32, connected: bool) -> Vec<u8> {
-    let color = if connected { BLUE } else { GREY };
     let mut out = Vec::with_capacity((size * size * 4) as usize);
-    for py in 0..size {
-        for px in 0..size {
-            let (mut a, mut w) = (0u32, 0u32);
-            for i in 0..16 {
-                let x = (px as f32 + (i % 4) as f32 / 4.0 + 0.125) / size as f32;
-                let y = (py as f32 + (i / 4) as f32 / 4.0 + 0.125) / size as f32;
-                if inside(x, y) {
-                    a += 1;
-                    w += tick(x, y) as u32;
-                }
+    for y in 0..size {
+        for x in 0..size {
+            let cell = SPRITE[(y * 16 / size) as usize][(x * 16 / size) as usize];
+            match colour(cell, connected) {
+                Some([r, g, b]) => out.extend_from_slice(&[r, g, b, 255]),
+                None => out.extend_from_slice(&[0; 4]),
             }
-            let mix = |c: u8| if a == 0 { c } else { ((c as u32 * (a - w) + 255 * w) / a) as u8 };
-            out.extend_from_slice(&[mix(color[0]), mix(color[1]), mix(color[2]), (a * 255 / 16) as u8]);
         }
     }
     out
