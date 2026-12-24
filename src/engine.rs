@@ -42,6 +42,8 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
     let mut queue: Vec<Server> = Vec::new();
     let mut failures = 0u32;
     let mut retry_at = Instant::now();
+    // True once the kill switch rules are actually in place.
+    let mut blocked = false;
     loop {
         let wait = match (&wanted, &session) {
             (None, _) => Duration::from_secs(3600),
@@ -55,6 +57,7 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                 session = None;
                 if !s.kill_switch {
                     platform::unblock();
+                    blocked = false;
                 }
                 wanted = Some(s);
                 failures = 0;
@@ -80,6 +83,7 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                 wanted = None;
                 session = None;
                 platform::unblock();
+                blocked = false;
                 report(Status::Off, None);
                 if matches!(cmd, Command::Quit) {
                     return;
@@ -97,7 +101,7 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                     queue.rotate_left(1);
                 }
                 retry_at = Instant::now() + Duration::from_secs(2);
-                report(Status::Waiting { reason: "Connection lost, reconnecting".into(), blocked: s.kill_switch }, None);
+                report(Status::Waiting { reason: "Connection lost, reconnecting".into(), blocked }, None);
             }
             continue;
         }
@@ -111,7 +115,10 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
             }
             let server = queue[0].clone();
             report(Status::Connecting(server.name.clone()), None);
-            platform::Session::connect(&server, &key, &s).map(|live| (live, server))
+            let result = platform::Session::connect(&server, &key, &s);
+            // A failure after the rules went in leaves them in place.
+            blocked |= s.kill_switch;
+            result.map(|live| (live, server))
         })();
         match attempt {
             Ok((live, server)) => {
@@ -133,7 +140,7 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                     queue.clear();
                 }
                 retry_at = Instant::now() + Duration::from_secs((2u64 << failures.min(4)).min(30));
-                report(Status::Waiting { reason: e, blocked: s.kill_switch }, None);
+                report(Status::Waiting { reason: e, blocked }, None);
             }
         }
     }
