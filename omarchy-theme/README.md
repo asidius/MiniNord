@@ -18,6 +18,10 @@ This installs colours, wallpapers, window borders and shell colours only.
 
 ## Full concept
 
+![full version](full/preview.png)
+
+<sub>Render, not a screenshot.</sub>
+
 Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume) and the mascot in `fastfetch`:
 
 ```sh

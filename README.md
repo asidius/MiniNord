@@ -3,7 +3,8 @@
 <p align="center">
 <a href="https://github.com/asidius/MiniNord/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
 <a href="#install-windows-1011">Windows</a> &nbsp;·&nbsp;
-<a href="#install-arch-cachyos-omarchy">Arch Linux</a>
+<a href="#install-arch-cachyos-omarchy">Arch Linux</a> &nbsp;·&nbsp;
+<a href="#omarchy-theme">Omarchy theme</a>
 </p>
 
 Small NordVPN (NordLynx/WireGuard) client. Unofficial: not made or endorsed by Nord.
@@ -41,31 +42,40 @@ Linux notes: split tunnel apps are picked from the running list; connections the
 
 ## Omarchy theme
 
-![MiniNord Omarchy theme](omarchy-theme/preview.png)
+![MiniNord on Omarchy](omarchy-theme/full/preview.png)
 
-A matching theme for Omarchy 4. Installs the theme only, not the app:
+<sub>Render of the full version, not a screenshot. The bar widgets and brackets use the theme's own code; the windows and popups are stand-ins. Your other bar widgets stay.</sub>
+
+For Omarchy 4. Pick one:
+
+| | Theme only | Full |
+|---|:-:|:-:|
+| Colours, wallpapers, square blue borders | yes | yes |
+| Bar, launcher, menu and notification colours | yes | yes |
+| Mascot menu button, square workspaces, uppercase clock | | yes |
+| VPN status, CPU/MEM/BAT meters | | yes |
+| Corner brackets: focused window, menu, notifications, volume | | yes |
+| Mascot in `fastfetch`, VPN connect notifications | | yes |
+
+**Theme only**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
 ```
 
-Run it again to update. That is the theme only.
-
-### Full concept
-
-Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume) and the mascot in `fastfetch`:
+**Full**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
 ```
 
-Undo (restores your bar and fastfetch config):
+**Undo the full version** (restores your bar and `fastfetch` config; the theme stays)
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/uninstall.sh | sh
 ```
 
-This runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country code and server name need the latest MiniNord app. Run the install again after Omarchy updates.
+Run an install command again to update, or after Omarchy updates. The full version runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country and server name need the latest MiniNord app. Not yet tested on a real Omarchy desktop.
 
 ## Limits
 - Kill switch does not cover the time between boot and sign-in.
