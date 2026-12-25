@@ -45,8 +45,8 @@ jobs:
           MININORD_BUILD: ${{ github.run_number }}
       - name: Build the tests that need real Windows
         run: |
-          cargo test --locked --no-run --target x86_64-pc-windows-gnu
-          cp "$(ls target/x86_64-pc-windows-gnu/debug/deps/mininord-*.exe | head -n1)" mininord-tests.exe
+          exe=$(cargo test --locked --no-run --target x86_64-pc-windows-gnu --message-format=json | jq -r 'select(.executable != null) | .executable' | head -n1)
+          cp "$exe" mininord-tests.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-tests
