@@ -28,9 +28,43 @@ pub fn last_error(what: &str) -> String {
     format!("{what} failed (0x{:08x})", unsafe { windows_sys::Win32::Foundation::GetLastError() })
 }
 
+/// Libraries asked for by name come from Windows only, never from the folder
+/// the program was started in.
+pub fn harden() {
+    use windows_sys::Win32::System::LibraryLoader::*;
+    unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_USER_DIRS) };
+}
+
+// Both folders come from Windows itself. Environment variables such as
+// SystemRoot can be overridden by any program running as the user, which would
+// hand it this app's administrator rights.
+
+pub fn system32() -> std::path::PathBuf {
+    let mut buf = [0u16; 260];
+    let n = unsafe { windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n == 0 || n >= buf.len() {
+        return r"C:\Windows\System32".into();
+    }
+    String::from_utf16_lossy(&buf[..n]).into()
+}
+
+fn program_files() -> std::path::PathBuf {
+    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath}};
+    unsafe {
+        let mut p: *mut u16 = std::ptr::null_mut();
+        let ok = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, 0, std::ptr::null_mut(), &mut p) == 0;
+        let path = (ok && !p.is_null()).then(|| {
+            let len = (0..).take_while(|&i| *p.add(i) != 0).count();
+            String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+        });
+        CoTaskMemFree(p.cast());
+        path.unwrap_or_else(|| r"C:\Program Files".into()).into()
+    }
+}
+
 /// Admin-only folder for the drivers and the auto-start copy of the app.
 pub fn install_dir() -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_else(|| r"C:\Program Files".into())).join("MiniNord")
+    program_files().join("MiniNord")
 }
 
 /// Write an embedded file into the install folder unless it is already identical.

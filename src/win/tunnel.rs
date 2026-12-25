@@ -273,14 +273,15 @@ pub struct Session {
 unsafe impl Send for Session {}
 
 impl Session {
-    pub fn connect(server: &Server, private_key: &str, s: &Settings) -> Result<Session, String> {
+    pub fn connect(server: &Server, private_key: &str, s: &Settings, blocked: &mut bool) -> Result<Session, String> {
         let endpoint: Ipv4Addr = server.station.parse().map_err(|_| "Server has no IPv4 address")?;
-        let under = underlay(0).ok_or("No network connection")?;
-        let api = api()?;
         let guard = Guard::new(s)?;
         let mut rules = firewall::Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, tunnel_luid: None, endpoint: Some(endpoint), dns: nord::dns_for(s.custom_dns_on, &s.custom_dns) };
-        // Block first, then bring the tunnel up: nothing leaks in between.
+        // Block first, even with no network yet, then bring the tunnel up.
         guard.engine().apply(&rules)?;
+        *blocked |= s.kill_switch;
+        let under = underlay(0).ok_or("No network connection")?;
+        let api = api()?;
 
         let (name, kind) = (wide("MiniNord"), wide("MiniNord"));
         let adapter = unsafe { (api.create)(name.as_ptr(), kind.as_ptr(), &ADAPTER_GUID) };

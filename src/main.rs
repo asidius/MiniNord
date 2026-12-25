@@ -27,6 +27,8 @@ use linux as platform;
 use win as platform;
 
 fn main() {
+    #[cfg(windows)]
+    win::harden();
     let args: Vec<String> = std::env::args().collect();
     let has = |f: &str| args.iter().any(|a| a == f);
     // The root service that does the networking on Linux.
@@ -34,6 +36,15 @@ fn main() {
     if has("--daemon") {
         if let Err(e) = linux::daemon() {
             eprintln!("mininordd: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // Run through pkexec by the Update button.
+    #[cfg(target_os = "linux")]
+    if has("--self-update") {
+        if let Err(e) = update::self_update() {
+            eprintln!("MiniNord: {e}");
             std::process::exit(1);
         }
         return;
@@ -60,7 +71,7 @@ fn main() {
     }
     platform::cleanup_leftovers();
     if let Err(e) = app::run(has("--tray"), has("--connect")) {
+        // The kill switch stays on, as after a crash; opening again lifts it.
         eprintln!("MiniNord: {e}");
-        platform::unblock();
     }
 }

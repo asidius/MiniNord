@@ -103,7 +103,7 @@ pub fn parse_servers(json: &str, country_id: u32) -> Result<Vec<Server>, String>
 
 pub fn agent() -> Result<ureq::Agent, String> {
     let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-    Ok(ureq::AgentBuilder::new().tls_connector(Arc::new(tls)).timeout(Duration::from_secs(20)).user_agent("MiniNord/0.1").build())
+    Ok(ureq::AgentBuilder::new().tls_connector(Arc::new(tls)).https_only(true).timeout(Duration::from_secs(20)).user_agent("MiniNord/0.1").build())
 }
 
 fn get(url: &str, auth: Option<&str>) -> Result<String, String> {

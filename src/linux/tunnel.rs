@@ -46,7 +46,7 @@ fn ruleset(r: Rules) -> String {
         out += &format!("meta l4proto {{ tcp, udp }} th dport 53 oifname != \"{DEV}\" drop\n");
     }
     if r.kill_switch {
-        out += &format!("oifname \"{DEV}\" accept\nudp dport {{ 67, 547 }} accept\nicmpv6 type {{ nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit }} accept\n");
+        out += &format!("oifname \"{DEV}\" accept\nudp sport 68 udp dport 67 accept\nudp sport 546 udp dport 547 accept\nicmpv6 type {{ nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit }} accept\n");
         if r.allow_lan {
             out += &format!("ip daddr {{ {LAN} }} accept\nip6 daddr {{ fe80::/10, ff00::/8 }} accept\n");
         }
@@ -136,12 +136,13 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn connect(server: &Server, private_key: &str, s: &Settings) -> Result<Session, String> {
+    pub fn connect(server: &Server, private_key: &str, s: &Settings, blocked: &mut bool) -> Result<Session, String> {
         let endpoint: Ipv4Addr = server.station.parse().map_err(|_| "Server has no IPv4 address")?;
         let split = s.split_enabled && !s.split_apps.is_empty();
         let rules = Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, split, dns: nord::dns_for(s.custom_dns_on, &s.custom_dns) };
         // Block first, then bring the tunnel up.
         apply(rules)?;
+        *blocked |= s.kill_switch;
         routes_down();
         let mut session = Session { rules, apps: if split { s.split_apps.clone() } else { Vec::new() }, started: Instant::now(), warning: None };
 

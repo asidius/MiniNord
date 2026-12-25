@@ -12,3 +12,7 @@ pre_remove() {
     systemctl stop mininord.service
     /usr/bin/mininord --cleanup
 }
+
+post_remove() {
+    rm -rf /var/lib/MiniNord /var/cache/mininord
+}

@@ -54,18 +54,37 @@ fn download(r: &Release) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-/// Download, verify and hand the package to pacman, which asks for the password.
+/// Ask for the password and let the root copy do the whole update. Nothing this
+/// user can write is ever handed to pacman.
 #[cfg(target_os = "linux")]
-pub fn install(r: &Release) -> Result<PathBuf, String> {
-    let dir = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR isn't set")?);
-    let file = dir.join(ASSET);
-    std::fs::write(&file, download(r)?).map_err(|e| format!("Can't write the update: {e}"))?;
-    let status = std::process::Command::new("pkexec").args(["pacman", "-U", "--noconfirm"]).arg(&file).status();
-    let _ = std::fs::remove_file(&file);
-    match status {
+pub fn install(_: &Release) -> Result<PathBuf, String> {
+    match std::process::Command::new("pkexec").args(["/usr/bin/mininord", "--self-update"]).status() {
         Ok(s) if s.success() => Ok("/usr/bin/mininord".into()),
         Ok(_) => Err("The update wasn't installed".into()),
         Err(e) => Err(format!("Can't run pkexec: {e}")),
+    }
+}
+
+/// Runs as root: fetch the newest release, verify it and install it.
+#[cfg(target_os = "linux")]
+pub fn self_update() -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    // SAFETY: geteuid has no preconditions.
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("The update needs administrator rights".into());
+    }
+    let release = check()?.ok_or("Already up to date")?;
+    let data = download(&release)?;
+    let dir = std::path::Path::new("/var/cache/mininord");
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(|e| e.to_string())?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    let file = dir.join(ASSET);
+    std::fs::write(&file, data).map_err(|e| format!("Can't write the update: {e}"))?;
+    let status = std::process::Command::new("/usr/bin/pacman").args(["-U", "--noconfirm"]).arg(&file).status();
+    let _ = std::fs::remove_file(&file);
+    match status {
+        Ok(s) if s.success() => Ok(()),
+        _ => Err("pacman didn't install the update".into()),
     }
 }
 
@@ -73,8 +92,13 @@ pub fn install(r: &Release) -> Result<PathBuf, String> {
 /// renamed, just not overwritten. Returns the path to start.
 #[cfg(not(target_os = "linux"))]
 pub fn install(r: &Release) -> Result<PathBuf, String> {
-    let data = download(r)?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Anywhere else, another program could swap the file before it runs elevated.
+    let installed = crate::platform::install_dir().join("MiniNord.exe");
+    if !exe.to_string_lossy().eq_ignore_ascii_case(&installed.to_string_lossy()) {
+        return Err("Run MiniNord-Setup.exe from the releases page to update this copy".into());
+    }
+    let data = download(r)?;
     let new = exe.with_extension("new.exe");
     std::fs::write(&new, &data).map_err(|e| format!("Can't write the update: {e}"))?;
     let old = old_path(&exe);

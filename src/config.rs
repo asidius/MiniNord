@@ -1,7 +1,7 @@
 //! Settings (plain JSON) and the account secret (encrypted with Windows DPAPI).
 use crate::nord::{Country, Server};
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::{io::Write, path::{Path, PathBuf}};
 
 /// What "Connect" picks when no server was chosen by hand.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -64,22 +64,53 @@ pub fn dir() -> PathBuf {
     PathBuf::from(base).join("MiniNord")
 }
 
-fn write(name: &str, data: &[u8]) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir())?;
-    let tmp = dir().join(format!("{name}.tmp"));
-    std::fs::write(&tmp, data)?;
+/// Settings decide which server the elevated app uses and what skips the VPN,
+/// so on Windows they live where only an administrator can write.
+fn settings_dir() -> PathBuf {
+    #[cfg(windows)]
+    return crate::platform::install_dir();
+    #[cfg(not(windows))]
+    dir()
+}
+
+/// Files are private from the moment they exist, not locked down afterwards.
+fn write_in(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!("{name}.tmp"));
+    let _ = std::fs::remove_file(&tmp);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
     #[cfg(unix)]
-    std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    std::fs::rename(tmp, dir().join(name))
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        options.mode(0o600);
+    }
+    options.open(&tmp)?.write_all(data)?;
+    std::fs::rename(tmp, dir.join(name))
+}
+
+fn write(name: &str, data: &[u8]) -> std::io::Result<()> {
+    write_in(&dir(), name, data)
+}
+
+fn read_settings(dir: &Path) -> Option<Settings> {
+    std::fs::read(dir.join("settings.json")).ok().and_then(|d| serde_json::from_slice(&d).ok())
 }
 
 pub fn load() -> Settings {
-    std::fs::read(dir().join("settings.json")).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+    if settings_dir().join("settings.json").exists() {
+        return read_settings(&settings_dir()).unwrap_or_default();
+    }
+    // Older builds kept them in the user's own folder. Taken over once.
+    let s = read_settings(&dir()).unwrap_or_default();
+    save(&s);
+    s
 }
 
 pub fn save(s: &Settings) {
     if let Ok(d) = serde_json::to_vec_pretty(s) {
-        let _ = write("settings.json", &d);
+        let _ = write_in(&settings_dir(), "settings.json", &d);
     }
 }
 

@@ -145,9 +145,18 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 - "Can't reach Ollama": run `systemctl status ollama`.
 - "Don't have that model": run `ollama pull qwen3.5:4b`, then press **Refresh**.
 
+## Security
+- Keep the kill switch on. Without it, a hostile Wi-Fi network can route traffic around the VPN.
+- On Windows, install with `MiniNord-Setup.exe`. Settings are kept in Program Files, and only that copy updates itself.
+- Any program running as you can read your VPN key. On Arch, any program running as a `wheel` user can also control the VPN, including the server and DNS it uses.
+- Updates are checked against GitHub's checksum but not signed: whoever controls this GitHub account controls updates.
+- The split tunnel driver and WireGuard library are the vendors' signed binaries.
+
 ## Limits
-- Kill switch does not cover the time between boot and sign-in.
-- After a crash, starting MiniNord again removes the kill switch block. A reboot also clears it.
+- The kill switch does not cover the time between boot and sign-in.
+- It lifts when you quit, including the few seconds of an update restart.
+- After a crash, starting MiniNord again removes the block. A reboot also clears it.
+- On Windows, traffic from WSL and Hyper-V machines may not be covered.
 
 ## Build
 `cargo build --release --target x86_64-pc-windows-gnu` (needs mingw-w64). On Linux, `cargo run --features demo` opens a UI-only demo.

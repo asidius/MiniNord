@@ -16,6 +16,8 @@ pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)
                     report(status, warning);
                 }
             }
+            // Never leave the window saying "Connected" with nothing behind it.
+            report(Status::Off, Some("The VPN service stopped. Press Connect to restart it".into()));
         });
         Some(stream)
     };

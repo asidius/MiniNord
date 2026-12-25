@@ -25,7 +25,7 @@ pub struct Session {
     pub warning: Option<String>,
 }
 impl Session {
-    pub fn connect(_: &Server, _: &str, _: &Settings) -> Result<Session, String> {
+    pub fn connect(_: &Server, _: &str, _: &Settings, _: &mut bool) -> Result<Session, String> {
         Ok(Session { warning: None })
     }
     pub fn set_split(&mut self, _: &[String]) -> Result<(), String> {

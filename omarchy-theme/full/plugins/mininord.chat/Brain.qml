@@ -84,6 +84,8 @@ Item {
     var found = t.match(/\[(happy|worried|sad|magic)\]/i)
     t = t.replace(/\[(happy|worried|sad|magic)\]/gi, "").replace(/^\s*\[[a-z]*$/i, "")
     t = t.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]|\uFE0F|\u200D/g, "")
+    // No markup: notifications could otherwise load remote images.
+    t = t.replace(/[<>]/g, "")
     return { mood: found ? found[1].toLowerCase() : "", text: t.replace(/\s+/g, " ").trim() }
   }
 

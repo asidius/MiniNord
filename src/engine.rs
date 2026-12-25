@@ -116,9 +116,8 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
             }
             let server = queue[0].clone();
             report(Status::Connecting(server.name.clone()), None);
-            let result = platform::Session::connect(&server, &key, &s);
-            // A failure after the rules went in leaves them in place.
-            blocked |= s.kill_switch;
+            // Sets `blocked` once the rules are really in; they stay on failure.
+            let result = platform::Session::connect(&server, &key, &s, &mut blocked);
             result.map(|live| (live, server))
         })();
         match attempt {
