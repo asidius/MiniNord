@@ -1,5 +1,5 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{config::{self, Settings, Target}, engine::{Command, Status}, icon::Mood, nord::{self, Country, Server}, story, platform, update, platform::{Tray, TrayEvent}};
+use crate::{config::{self, Settings, Target}, engine::{Command, Status}, icon::Mood, nord::{self, Country, Server}, mini, story, platform, update, platform::{Tray, TrayEvent}};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{channel, Sender}}, time::{Duration, Instant}};
@@ -29,6 +29,10 @@ struct App {
     retrying: bool,
     /// Which line Mini is saying, and for which mood.
     said: std::cell::Cell<Option<(Mood, usize)>>,
+    /// Her expression; `ticker` redraws it while the window is open.
+    face: RefCell<mini::Mini>,
+    clock: std::time::Instant,
+    ticker: slint::Timer,
     /// Waiting for the tunnel to come down before doing this.
     after_off: Option<After>,
 }
@@ -161,7 +165,8 @@ impl App {
         self.said.set(Some((mood, index)));
         w.set_mood(scene);
         w.set_tag(tag.to_uppercase().into());
-        w.set_line(story::lines(mood)[index % story::lines(mood).len()].into());
+        self.face.borrow_mut().say(self.now(), mood, story::lines(mood)[index % story::lines(mood).len()]);
+        self.draw_face();
         // A warning, if there is one, matters more than the retry reason.
         w.set_note(if self.message.is_empty() { note } else { self.message.clone() }.into());
         w.set_default_label(self.settings.default_target.label().to_uppercase().into());
@@ -494,6 +499,35 @@ impl App {
         }
     }
 
+    fn now(&self) -> u64 {
+        self.clock.elapsed().as_millis() as u64
+    }
+
+    fn draw_face(&self) {
+        let Some(w) = &self.window else { return };
+        let face = self.face.borrow_mut().frame(self.now());
+        let g = w.global::<Mini>();
+        g.set_eyes(face.eyes as i32);
+        g.set_mouth(face.mouth as i32);
+        g.set_blush(face.blush);
+        g.set_sweat(face.sweat);
+        g.set_sparkles(face.sparkles);
+        g.set_asleep(face.asleep);
+        g.set_bob(face.bob);
+        g.set_look_x(face.look.0);
+        g.set_look_y(face.look.1);
+        w.set_line(face.line.into());
+    }
+
+    fn tick(&mut self) {
+        match &self.window {
+            Some(w) if !w.window().is_minimized() => self.draw_face(),
+            Some(_) => {}
+            // Closed to the tray: nothing to animate.
+            None => self.ticker.stop(),
+        }
+    }
+
     fn show(&mut self) {
         if self.window.is_none() {
             match build_window() {
@@ -511,6 +545,7 @@ impl App {
         if let Some(w) = &self.window {
             let _ = w.show();
             w.window().set_minimized(false);
+            self.ticker.start(slint::TimerMode::Repeated, Duration::from_millis(60), || with(App::tick));
         }
     }
 
@@ -635,12 +670,24 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     w.set_linux(cfg!(target_os = "linux"));
     w.set_mascot(slint::Image::from_rgba8(pixels));
     w.on_toggle(|| with(App::toggle));
-    w.on_new_line(|| {
+    let face = w.global::<Mini>();
+    face.on_hovered(|x, y| {
         with(|a| {
-            if let Some((mood, last)) = a.said.get() {
-                a.said.set(Some((mood, story::pick(mood, Some(last), seed()))));
-                a.refresh();
+            let now = a.now();
+            a.face.get_mut().hover(now, x, y);
+        })
+    });
+    face.on_left(|| with(|a| a.face.get_mut().leave()));
+    face.on_clicked(|x, y| {
+        with(|a| {
+            let now = a.now();
+            if a.face.get_mut().click(now, x, y) {
+                if let Some((mood, last)) = a.said.get() {
+                    a.said.set(Some((mood, story::pick(mood, Some(last), seed()))));
+                    a.refresh();
+                }
             }
+            a.draw_face();
         })
     });
     w.on_login(|t| with(|a| a.login(t.into())));
@@ -787,7 +834,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let settings = config::load();
     let auto = (settings.auto_connect || reconnect) && platform::has_key();
     update::tidy(settings.auto_start);
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false, said: Default::default(), after_off: None }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();

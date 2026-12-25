@@ -19,6 +19,15 @@ Small NordVPN (NordLynx/WireGuard) client. Unofficial: not made or endorsed by N
 
 Turn a setting off and its guardian falls asleep.
 
+## Playing with Mini
+- She blinks, breathes and talks as her line appears
+- Move the mouse over her: her eyes follow (when secured), or she looks up at you
+- Click or rub her head for a pat
+- Poke her four times quickly and she gets cross
+- Leave her alone while secured and she dozes off; touch her to wake her
+
+New expressions: `assets/mini/make_parts.py` cuts the face parts out of `faces_source.webp` (see `assets/mini/sheet.png`).
+
 ## Features
 - All countries and WireGuard servers, search, default server
 - Start with Windows, auto connect

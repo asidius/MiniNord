@@ -41,13 +41,38 @@ pub fn lines(mood: Mood) -> &'static [&'static str] {
     }
 }
 
-/// A line for this mood, different from `last` when there is a choice.
-pub fn pick(mood: Mood, last: Option<usize>, seed: usize) -> usize {
-    let n = lines(mood).len();
+pub const PATTED: &[&str] = &[
+    "Ehehe... head pats. I'll take it.",
+    "M-my ears are sensitive, you know!",
+    "Okay, one more. For morale.",
+    "Guardian recharged. Thank you!",
+];
+
+pub const ANNOYED: &[&str] = &[
+    "Hey! Stop poking, I'm on duty!",
+    "Mou... that's enough poking.",
+    "I am a serious security professional!",
+    "Poke me again and I tell the Bouncer.",
+];
+
+/// An index below `n`, different from `last` when there is a choice.
+pub fn other(n: usize, last: Option<usize>, seed: usize) -> usize {
     match last {
         Some(l) if n > 1 => (l + 1 + seed % (n - 1)) % n,
         _ => seed % n.max(1),
     }
+}
+
+/// Everything she can say.
+#[cfg(test)]
+pub fn all() -> impl Iterator<Item = &'static str> {
+    let moods = [Mood::Off, Mood::Busy, Mood::Checking, Mood::Secured, Mood::Retry, Mood::NoNet];
+    moods.into_iter().flat_map(|m| lines(m).iter()).chain(PATTED).chain(ANNOYED).copied()
+}
+
+/// A line for this mood, different from `last` when there is a choice.
+pub fn pick(mood: Mood, last: Option<usize>, seed: usize) -> usize {
+    other(lines(mood).len(), last, seed)
 }
 
 #[cfg(test)]

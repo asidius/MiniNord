@@ -138,14 +138,95 @@ component Load inherits Rectangle {
     }
 }
 
+// What Mini's face is doing; the app drives it.
+export global Mini {
+    // 0 as drawn, 1 open, 2 half, 3 closed, 4 happy, 5 squeezed, 6 teary
+    in property <int> eyes;
+    // 0 as drawn, 1 small, 2 smile, 3 pout
+    in property <int> mouth;
+    in property <bool> blush;
+    in property <bool> sweat;
+    in property <bool> sparkles;
+    in property <bool> asleep;
+    in property <bool> bob;
+    in property <int> look-x;
+    in property <int> look-y;
+    callback hovered(float, float);
+    callback left;
+    callback clicked(float, float);
+}
+
+// One 220x170 face layer, placed for the pose it sits on.
+component Part inherits Image {
+    in property <length> unit;
+    in property <length> ax;
+    in property <length> ay;
+    in property <float> grow;
+    in property <int> dx;
+    in property <int> dy;
+    x: ax + unit * grow * (-109.5 + dx);
+    y: ay + unit * grow * (-78 + dy);
+    width: unit * grow * 220;
+    height: unit * grow * 170;
+}
+
+// The story art with her expression drawn over it.
+component Character inherits Rectangle {
+    in property <int> pose; // 0 secured, 1 worried, 2 sad, 3 transforming
+    height: self.width;
+    property <length> unit: self.width / 420;
+    // Where the point between her eyes is, and her size, per pose.
+    property <length> ax: unit * (pose == 0 ? 209.5 : pose == 3 ? 208.8 : 209.8);
+    property <length> ay: unit * (pose == 0 ? 178 : pose == 1 ? 194 : pose == 2 ? 195 : 186);
+    property <float> grow: pose == 0 ? 1 : pose == 3 ? 0.97 : 1.22;
+    property <bool> own-colours: pose == 0 || pose == 3;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.pose == 0 ? @image-url("../assets/story/secured.png")
+            : root.pose == 1 ? @image-url("../assets/story/worried.png")
+            : root.pose == 2 ? @image-url("../assets/story/sad.png")
+            : @image-url("../assets/story/transform.png");
+    }
+    if Mini.eyes != 0: Image {
+        x: root.unit * 100;
+        y: root.unit * 130;
+        width: root.unit * 220;
+        height: root.unit * 160;
+        source: root.pose == 0 ? @image-url("../assets/mini/patch_eyes_secured.png") : root.pose == 1 ? @image-url("../assets/mini/patch_eyes_worried.png") : root.pose == 2 ? @image-url("../assets/mini/patch_eyes_sad.png") : @image-url("../assets/mini/patch_eyes_transform.png");
+    }
+    if Mini.mouth != 0: Image {
+        x: root.unit * 100;
+        y: root.unit * 130;
+        width: root.unit * 220;
+        height: root.unit * 160;
+        source: root.pose == 0 ? @image-url("../assets/mini/patch_mouth_secured.png") : root.pose == 1 ? @image-url("../assets/mini/patch_mouth_worried.png") : root.pose == 2 ? @image-url("../assets/mini/patch_mouth_sad.png") : @image-url("../assets/mini/patch_mouth_transform.png");
+    }
+    if Mini.blush: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_blush.png"); }
+    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/eyes_white.png"); }
+    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; dx: Mini.look-x; dy: Mini.look-y; source: @image-url("../assets/mini/eyes_iris.png"); }
+    if Mini.eyes > 1: Part {
+        unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
+        source: Mini.eyes == 2 ? @image-url("../assets/mini/eyes_half.png") : Mini.eyes == 3 ? @image-url("../assets/mini/eyes_closed.png") : Mini.eyes == 4 ? @image-url("../assets/mini/eyes_happy.png") : Mini.eyes == 5 ? @image-url("../assets/mini/eyes_squeeze.png") : @image-url("../assets/mini/eyes_teary.png");
+    }
+    if Mini.mouth != 0: Part {
+        unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
+        source: Mini.mouth == 1 ? (root.own-colours ? @image-url("../assets/mini/mouth_art_small.png") : @image-url("../assets/mini/mouth_small.png"))
+            : Mini.mouth == 2 ? (root.own-colours ? @image-url("../assets/mini/mouth_art_smile.png") : @image-url("../assets/mini/mouth_smile.png"))
+            : @image-url("../assets/mini/mouth_pout.png");
+    }
+    if Mini.sweat: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_sweat.png"); }
+    if Mini.sparkles: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_sparkles.png"); }
+}
+
 // The scene Mini stands in.
 component Stage inherits Rectangle {
-    in property <image> art;
+    in property <int> pose;
     in property <color> tone: C.blue;
     in property <color> tag-tone: C.blue;
     in property <string> tag;
     in property <bool> has-button;
-    callback clicked;
     border-width: 1px;
     border-color: root.tone;
     clip: true;
@@ -156,12 +237,20 @@ component Stage inherits Rectangle {
         height: 5px;
         background: #8fb6ff.with-alpha(0.12);
     }
-    Image {
+    art := Character {
         width: min(280px, parent.height - 16px);
-        height: self.width;
         x: (parent.width - self.width) / 2;
-        y: parent.height - self.height - 1px;
-        source: root.art;
+        // Breathing: she settles by two pixels, never lifting off the floor.
+        y: parent.height - self.height - 1px + (Mini.bob ? 2px : 0px);
+        pose: root.pose;
+    }
+    if Mini.asleep: Label {
+        x: art.x + art.width * 0.76;
+        y: art.y + art.height * (Mini.bob ? 0.14 : 0.18);
+        text: "z Z";
+        color: C.blue;
+        font-size: 18px;
+        font-weight: 700;
     }
     Brackets { tone: root.tone; }
     if root.tag != "": Rectangle {
@@ -172,7 +261,15 @@ component Stage inherits Rectangle {
         background: C.bg;
         tag-label := Label { x: 8px; width: parent.width - 16px; text: root.tag; color: root.tag-tone; font-size: 10px; font-weight: 700; }
     }
-    TouchArea { clicked => { root.clicked(); } }
+    ta := TouchArea {
+        // Pointer positions in the art's own 420 px.
+        property <float> px: (self.mouse-x - art.x) / (art.width / 420);
+        property <float> py: (self.mouse-y - art.y) / (art.width / 420);
+        changed mouse-x => { if (self.has-hover) { Mini.hovered(self.px, self.py); } }
+        changed mouse-y => { if (self.has-hover) { Mini.hovered(self.px, self.py); } }
+        changed has-hover => { if (!self.has-hover) { Mini.left(); } }
+        clicked => { Mini.clicked(self.px, self.py); }
+    }
 }
 
 // Visual novel text box.
@@ -276,7 +373,6 @@ export component MainWindow inherits Window {
     in-out property <int> tab; // 0 story, 1 servers, 2 squad
     property <bool> picking;
     property <bool> split-view;
-    callback new-line();
     property <color> tone: mood == 0 ? #ff5564 : mood == 4 ? #8b93a7 : mood == 5 ? C.warn : C.blue;
 
     callback toggle();
@@ -399,7 +495,7 @@ export component MainWindow inherits Window {
         if !root.logged-in: VerticalLayout {
             alignment: start;
             spacing: 10px;
-            Stage { height: 244px; art: @image-url("../assets/story/secured.png"); }
+            Stage { height: 244px; pose: 0; }
             Dialogue {
                 line: root.busy ? "Checking your key..." : "Hi! I'm Mini. Give me your Nord access token and I'll hide us.";
                 note: root.message;
@@ -427,16 +523,12 @@ export component MainWindow inherits Window {
             spacing: 10px;
             Stage {
                 vertical-stretch: 1;
-                art: root.mood == 0 || root.mood == 5 ? @image-url("../assets/story/worried.png")
-                    : root.mood == 1 ? @image-url("../assets/story/transform.png")
-                    : root.mood == 4 ? @image-url("../assets/story/sad.png")
-                    : @image-url("../assets/story/secured.png");
+                pose: root.mood == 0 || root.mood == 5 ? 1 : root.mood == 1 ? 3 : root.mood == 4 ? 2 : 0;
                 tone: root.tone;
                 tag: root.tag;
                 has-button: root.update-ready;
                 tag-tone: root.mood == 0 ? #ff7a86 : root.mood == 4 ? #c4cad8 : root.mood == 5 ? C.warn : #8fb6ff;
                 background: root.mood == 0 ? #1a0b12 : root.mood == 4 ? #141821 : root.mood == 5 ? #1c1408 : #0a1734;
-                clicked => { root.new-line(); }
                 if root.update-ready: Button {
                     x: parent.width - 148px;
                     y: 8px;

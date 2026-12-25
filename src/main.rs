@@ -11,6 +11,7 @@ mod demo;
 mod linux;
 mod engine;
 mod icon;
+mod mini;
 mod nord;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod split_proto;
