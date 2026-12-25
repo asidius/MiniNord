@@ -538,6 +538,11 @@ export component MainWindow inherits Window {
                     text: "CHECK FOR UPDATES";
                     clicked => { root.check-update(); }
                 }
+                if root.update-ready: Button {
+                    primary: true;
+                    text: "INSTALL UPDATE";
+                    clicked => { root.install-update(); }
+                }
                 Label {
                     height: 16px;
                     text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
