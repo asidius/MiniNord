@@ -9,7 +9,7 @@ const BODY_H: i32 = 104;
 const POP_MS: u64 = 240;
 const TYPE_MS: u64 = 28;
 const HAPPY: &[u8] = include_bytes!("../assets/mascot.rgba");
-// Rasterised from assets/faces/*.svg by tools/faces.py.
+// Both drawn by tools/faces.py.
 const WORRIED: &[u8] = include_bytes!("../assets/mascot_worried.rgba");
 const SAD: &[u8] = include_bytes!("../assets/mascot_sad.rgba");
 /// Tears stay blue even on the grey face.
