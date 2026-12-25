@@ -23,6 +23,7 @@ mkdir -p "$save" "$cfg/plugins" "$HOME/.config/fastfetch"
 [ -f "$cfg/shell.json" ] || cp "${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json" "$cfg/shell.json"
 [ -f "$save/shell.json" ] || cp "$cfg/shell.json" "$save/shell.json"
 
+rm -rf "$cfg/plugins/mininord.desk/mini-on.png" "$cfg/plugins/mininord.desk/mini-off.png"
 cp -r "$full"/plugins/. "$cfg/plugins/"
 omarchy-shell shell rescanPlugins >/dev/null || true
 
@@ -52,5 +53,23 @@ ff="$HOME/.config/fastfetch"
 cp "$full/fastfetch/config.jsonc" "$ff/config.jsonc"
 cp "$full/fastfetch/mascot.png" "$ff/mininord.png"
 
+# A launcher entry for Mini's settings, and Super+Alt+M to talk to her.
+apps="$HOME/.local/share/applications"
+mkdir -p "$apps"
+cat >"$apps/mininord-chat.desktop" <<END
+[Desktop Entry]
+Type=Application
+Name=Mini Settings
+Comment=Choose how Mini looks and what she does
+Exec=omarchy-shell mininord settings
+Icon=$cfg/plugins/mininord.chat/art/happy.png
+END
+bindings="$HOME/.config/hypr/bindings.lua"
+if [ -f "$bindings" ] && ! grep -q "omarchy-shell mininord chat" "$bindings"; then
+  printf '\no.bind("SUPER + ALT + M", "Talk to Mini", "omarchy-shell mininord chat") -- mininord\n' >>"$bindings"
+  hyprctl reload >/dev/null 2>&1 || true
+fi
+
 omarchy-restart-shell
+echo "Talk to Mini: Super+Alt+M or right-click her in the bar. Set up her model in Mini Settings."
 echo "Done. Undo: curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/uninstall.sh | sh"

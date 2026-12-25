@@ -4,7 +4,7 @@
   "name": "MiniNord desk",
   "version": "1.0.0",
   "author": "asidius",
-  "description": "Window corner brackets and VPN notifications",
+  "description": "Window corner brackets",
   "kinds": ["service"],
   "entryPoints": { "service": "Service.qml" }
 }

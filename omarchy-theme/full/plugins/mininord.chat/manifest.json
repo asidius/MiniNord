@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "mininord.chat",
+  "name": "Mini",
+  "version": "1.0.0",
+  "author": "asidius",
+  "description": "Talk to Mini through a local Ollama model, as a bar popup or a desktop sprite",
+  "kinds": ["service"],
+  "entryPoints": { "service": "Service.qml" }
+}

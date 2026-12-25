@@ -681,6 +681,12 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
             TrayEvent::Quit => a.quit(),
             TrayEvent::Connect if config::load_key().is_none() => a.show(),
             TrayEvent::Connect => a.connect(None),
+            #[cfg(all(target_os = "linux", not(feature = "demo")))]
+            TrayEvent::Disconnect => {
+                if a.status != Status::Off {
+                    let _ = a.engine.send(Command::Disconnect);
+                }
+            }
             TrayEvent::Shutdown => {}
         })
     });

@@ -12,4 +12,4 @@ def has($id): [.bar.layout[][] | .id] | index($id);
       | .bar.layout.right |= (.[:$at] + [{id: $w}] + .[$at:])
     end)
 | .bar.background = "opaque"
-| .plugins = (((.plugins // []) + [{id: "mininord.desk"}, {id: clone("omarchy.menu")}]) | unique_by(.id))
+| .plugins = (((.plugins // []) + [{id: "mininord.desk"}, {id: "mininord.chat"}, {id: clone("omarchy.menu")}]) | unique_by(.id))

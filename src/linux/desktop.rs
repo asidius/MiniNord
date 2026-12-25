@@ -10,6 +10,7 @@ pub enum TrayEvent {
     Toggle,
     Quit,
     Connect,
+    Disconnect,
     Shutdown,
 }
 
@@ -86,11 +87,20 @@ fn runtime_dir() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(crate::config::dir)
 }
 
-/// False if MiniNord already runs; it is asked to show its window.
+/// False if MiniNord already runs; it is asked to show its window, or to
+/// connect or disconnect when started with `--connect` or `--disconnect`.
 pub fn acquire_single_instance() -> bool {
     let path = runtime_dir().join("mininord-gui.sock");
     if let Ok(mut other) = UnixStream::connect(&path) {
-        let _ = other.write_all(b"show");
+        let has = |f: &str| std::env::args().any(|a| a == f);
+        // An update restarts with `--connect` while the old copy is closing.
+        let ask: &[u8] = match () {
+            _ if has("--updated") => b"show",
+            _ if has("--disconnect") => b"disconnect",
+            _ if has("--connect") => b"connect",
+            _ => b"show",
+        };
+        let _ = other.write_all(ask);
         return false;
     }
     let _ = std::fs::create_dir_all(runtime_dir());
@@ -99,9 +109,15 @@ pub fn acquire_single_instance() -> bool {
         std::thread::spawn(move || {
             for mut c in listener.incoming().flatten() {
                 let mut text = String::new();
-                if std::io::Read::read_to_string(&mut c, &mut text).is_ok() && text == "show" {
+                if std::io::Read::read_to_string(&mut c, &mut text).is_ok() {
+                    let event = match text.as_str() {
+                        "show" => TrayEvent::Open,
+                        "connect" => TrayEvent::Connect,
+                        "disconnect" => TrayEvent::Disconnect,
+                        _ => continue,
+                    };
                     if let Some(h) = HANDLER.get() {
-                        h(TrayEvent::Open);
+                        h(event);
                     }
                 }
             }

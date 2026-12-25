@@ -18,6 +18,7 @@ BarWidget {
   MouseArea {
     anchors.fill: parent
     cursorShape: Qt.PointingHandCursor
-    onClicked: if (root.bar) root.bar.run("omarchy-menu")
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    onClicked: mouse => { if (root.bar) root.bar.run(mouse.button === Qt.RightButton ? "omarchy-shell mininord chat" : "omarchy-menu") }
   }
 }

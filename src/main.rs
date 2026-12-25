@@ -54,6 +54,10 @@ fn main() {
         }
         return;
     }
+    // Nothing was running, so there's nothing to disconnect.
+    if has("--disconnect") {
+        return;
+    }
     platform::cleanup_leftovers();
     if let Err(e) = app::run(has("--tray"), has("--connect")) {
         eprintln!("MiniNord: {e}");

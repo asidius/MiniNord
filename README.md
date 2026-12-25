@@ -68,7 +68,8 @@ For Omarchy 4. Pick one. The top bar is the main difference.
 | Mascot menu button, square workspaces, uppercase clock | | yes |
 | VPN status, CPU/MEM/BAT meters | | yes |
 | Corner brackets: focused window, menu, notifications, volume | | yes |
-| Mascot in `fastfetch`, Mini's VPN notifications | | yes |
+| Mascot in `fastfetch` | | yes |
+| [Talk to Mini](omarchy-theme/README.md#talk-to-mini): local AI chat, reactions, actions, desktop sprite | | yes |
 
 **Theme only**
 

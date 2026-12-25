@@ -7,6 +7,8 @@ for p in menu notifications osd clock; do
   [ -d "$cfg/plugins/$user.$p" ] && omarchy plugin remove "$user.$p"
 done
 rm -rf "$cfg"/plugins/mininord.*
+rm -f "$cfg/mininord-chat.json" "$HOME/.local/share/applications/mininord-chat.desktop"
+[ ! -f "$HOME/.config/hypr/bindings.lua" ] || sed -i '/omarchy-shell mininord chat.*-- mininord/d' "$HOME/.config/hypr/bindings.lua"
 [ -f "$save/shell.json" ] && cp "$save/shell.json" "$cfg/shell.json"
 ff="$HOME/.config/fastfetch"
 rm -f "$ff/config.jsonc" "$ff/mininord.png"
