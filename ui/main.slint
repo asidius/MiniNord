@@ -95,11 +95,11 @@ component Toggle inherits Rectangle {
     in property <string> hint;
     in property <bool> on;
     callback flipped(bool);
-    height: 54px;
+    height: root.hint == "" ? 42px : 54px;
     background: ta.has-hover ? C.raised : C.panel;
     border-width: 1px;
     border-color: C.line;
-    Label { x: 12px; y: 10px; width: parent.width - 100px; height: 16px; text: root.title; font-weight: 700; }
+    Label { x: 12px; y: root.hint == "" ? (parent.height - 16px) / 2 : 10px; width: parent.width - 100px; height: 16px; text: root.title; font-weight: 700; }
     Label { x: 12px; y: 29px; width: parent.width - 100px; height: 14px; text: root.hint; color: C.dim; font-size: 10px; }
     Rectangle {
         x: parent.width - 76px;
@@ -138,6 +138,109 @@ component Load inherits Rectangle {
     }
 }
 
+// The scene Mini stands in.
+component Stage inherits Rectangle {
+    in property <image> art;
+    in property <color> tone: C.blue;
+    in property <color> tag-tone: C.blue;
+    in property <string> tag;
+    in property <bool> has-button;
+    callback clicked;
+    border-width: 1px;
+    border-color: root.tone;
+    clip: true;
+    for p in Pixels.scatter: Rectangle {
+        x: p.x * 1px;
+        y: Math.mod(p.y, 300) * 1px;
+        width: 5px;
+        height: 5px;
+        background: #8fb6ff.with-alpha(0.12);
+    }
+    Image {
+        width: min(280px, parent.height - 16px);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 1px;
+        source: root.art;
+    }
+    Brackets { tone: root.tone; }
+    if root.tag != "": Rectangle {
+        x: 10px;
+        y: 10px;
+        width: min(tag-label.preferred-width + 16px, parent.width - (root.has-button ? 166px : 20px));
+        height: 20px;
+        background: C.bg;
+        tag-label := Label { x: 8px; width: parent.width - 16px; text: root.tag; color: root.tag-tone; font-size: 10px; font-weight: 700; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// Visual novel text box.
+component Dialogue inherits Rectangle {
+    in property <string> line;
+    in property <string> note;
+    height: 92px;
+    background: C.raised;
+    border-width: 1px;
+    border-color: #24345c;
+    Brackets { }
+    Rectangle {
+        x: 12px;
+        y: -9px;
+        width: 52px;
+        height: 19px;
+        background: C.blue;
+        Label { text: "MINI"; horizontal-alignment: center; color: C.bg; font-size: 11px; font-weight: 700; }
+    }
+    VerticalLayout {
+        x: 14px;
+        y: 17px;
+        width: parent.width - 28px;
+        height: parent.height - 24px;
+        alignment: start;
+        spacing: 3px;
+        Text { text: root.line; color: C.text; font-size: 12px; wrap: word-wrap; }
+        if root.note != "": Text { text: root.note; color: C.warn; font-size: 10px; wrap: word-wrap; height: 28px; overflow: elide; }
+    }
+}
+
+// One squad member standing for one setting.
+component Member inherits Rectangle {
+    in property <image> art;
+    in property <string> name;
+    in property <string> job;
+    in property <bool> on;
+    callback flipped(bool);
+    callback opened;
+    height: 66px;
+    background: body.has-hover ? C.raised : C.panel;
+    border-width: 1px;
+    border-color: root.on ? #2b3a5c : C.line;
+    body := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.opened(); }
+    }
+    Rectangle {
+        x: 5px;
+        y: 5px;
+        width: 56px;
+        height: 56px;
+        background: C.tint;
+        Image { width: 100%; height: 100%; source: root.art; opacity: root.on ? 1 : 0.6; }
+    }
+    Label { x: 72px; y: 15px; width: parent.width - 146px; height: 16px; text: root.name; font-weight: 700; color: root.on ? C.text : C.dim; }
+    Label { x: 72px; y: 36px; width: parent.width - 146px; height: 14px; text: root.job; color: C.dim; font-size: 10px; }
+    Button {
+        x: parent.width - 66px;
+        y: (parent.height - self.height) / 2;
+        width: 56px;
+        height: 34px;
+        primary: root.on;
+        text: root.on ? "ON" : "OFF";
+        clicked => { root.flipped(!root.on); }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "MiniNord";
     width: 420px;
@@ -146,9 +249,11 @@ export component MainWindow inherits Window {
     background: C.bg;
     default-font-family: "JetBrains Mono";
 
-    in property <int> state; // 0 off, 1 working, 2 connected
-    in property <string> status-title;
-    in property <string> status-detail;
+    in property <int> mood; // 0 off, 1 connecting, 2 checking, 3 secured, 4 no internet, 5 retrying
+    in property <string> tag;
+    in property <string> line;
+    in property <string> note;
+    in property <string> default-label;
     in property <string> message;
     in property <bool> busy;
     in property <bool> logged-in;
@@ -167,8 +272,11 @@ export component MainWindow inherits Window {
     in property <bool> country-open;
     in property <string> list-title;
     in-out property <string> search;
-    property <int> tab;
+    in-out property <int> tab; // 0 story, 1 servers, 2 squad
     property <bool> picking;
+    property <bool> split-view;
+    callback new-line();
+    property <color> tone: mood == 0 ? #ff5564 : mood == 4 ? #8b93a7 : mood == 5 ? C.warn : C.blue;
 
     callback toggle();
     callback login(string);
@@ -273,46 +381,13 @@ export component MainWindow inherits Window {
     VerticalLayout {
         y: 48px;
         height: parent.height - 48px;
-        padding: 18px;
-        spacing: 12px;
+        padding: 16px;
+        padding-top: 12px;
+        padding-bottom: 14px;
+        spacing: 10px;
 
-        // Status
-        Rectangle {
-            height: root.logged-in ? 128px : 76px;
-            background: C.panel;
-            border-width: 1px;
-            border-color: C.line;
-            Brackets { tone: root.state == 2 ? C.blue : root.state == 1 ? C.warn : C.dim; }
-            // Core indicator
-            Rectangle {
-                x: 16px;
-                y: 18px;
-                width: 40px;
-                height: 40px;
-                border-width: 1px;
-                border-color: root.state == 2 ? C.blue : root.state == 1 ? C.warn : C.line;
-                Rectangle { x: 6px; y: 6px; width: 28px; height: 28px; background: root.state == 2 ? C.tint : C.bg; }
-                Rectangle { x: 13px; y: 13px; width: 14px; height: 14px; background: root.state == 2 ? C.blue : root.state == 1 ? C.warn : C.dim; }
-            }
-            Label { x: 70px; y: 19px; width: parent.width - 86px; height: 20px; text: root.status-title.to-uppercase(); font-size: 17px; font-weight: 700; color: root.state == 2 ? C.blue : C.text; }
-            Label { x: 70px; y: 43px; width: parent.width - 86px; height: 14px; text: root.status-detail; color: C.dim; font-size: 11px; }
-            if root.logged-in: Button {
-                x: 16px;
-                y: 76px;
-                width: parent.width - 32px;
-                height: 36px;
-                primary: root.state == 0;
-                text: root.state == 0 ? "CONNECT" : "DISCONNECT";
-                clicked => { root.toggle(); }
-            }
-        }
-
-        if root.update-ready: Button {
-            text: "INSTALL UPDATE";
-            clicked => { root.install-update(); }
-        }
-
-        if root.message != "": Text {
+        // Notices, outside the story where Mini doesn't say them.
+        if root.logged-in && root.tab != 0 && root.message != "": Text {
             text: "! " + root.message;
             color: C.warn;
             font-size: 11px;
@@ -323,11 +398,15 @@ export component MainWindow inherits Window {
         if !root.logged-in: VerticalLayout {
             alignment: start;
             spacing: 10px;
-            Label { text: "ACCESS TOKEN"; color: C.blue; font-weight: 700; }
+            Stage { height: 244px; art: @image-url("../assets/story/secured.png"); }
+            Dialogue {
+                line: root.busy ? "Checking your key..." : "Hi! I'm Mini. Give me your Nord access token and I'll hide us.";
+                note: root.message;
+            }
             Text {
                 text: "Nord Account > NordVPN > Advanced settings > Get access token. MiniNord swaps it for a connection key and doesn't keep the token.";
                 color: C.dim;
-                font-size: 11px;
+                font-size: 10px;
                 wrap: word-wrap;
             }
             token := Input {
@@ -342,32 +421,81 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Tabs
-        if root.logged-in: HorizontalLayout {
-            height: 32px;
-            spacing: 6px;
-            for name[i] in ["SERVERS", "SPLIT TUNNEL", "SETTINGS"]: Rectangle {
-                horizontal-stretch: 1;
-                preferred-width: 0;
-                background: root.tab == i ? C.tint : C.panel;
-                border-width: 1px;
-                border-color: root.tab == i ? C.blue : C.line;
-                Label {
-                    text: name;
-                    horizontal-alignment: center;
-                    color: root.tab == i ? C.blue : C.dim;
-                    font-weight: 700;
-                    font-size: 11px;
+        // Story
+        if root.logged-in && root.tab == 0: VerticalLayout {
+            spacing: 10px;
+            Stage {
+                vertical-stretch: 1;
+                art: root.mood == 0 || root.mood == 5 ? @image-url("../assets/story/worried.png")
+                    : root.mood == 1 ? @image-url("../assets/story/transform.png")
+                    : root.mood == 4 ? @image-url("../assets/story/sad.png")
+                    : @image-url("../assets/story/secured.png");
+                tone: root.tone;
+                tag: root.tag;
+                has-button: root.update-ready;
+                tag-tone: root.mood == 0 ? #ff7a86 : root.mood == 4 ? #c4cad8 : root.mood == 5 ? C.warn : #8fb6ff;
+                background: root.mood == 0 ? #1a0b12 : root.mood == 4 ? #141821 : root.mood == 5 ? #1c1408 : #0a1734;
+                clicked => { root.new-line(); }
+                if root.update-ready: Button {
+                    x: parent.width - 148px;
+                    y: 8px;
+                    width: 140px;
+                    height: 24px;
+                    primary: true;
+                    text: "INSTALL UPDATE";
+                    clicked => { root.install-update(); }
                 }
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.tab = i; root.picking = false; }
+            }
+            Dialogue { line: root.line; note: root.note; }
+            if root.mood == 1: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 6px;
+                    for m in [
+                        { name: "BOUNCER", on: root.kill-switch },
+                        { name: "PLUMBER", on: root.leak-protection },
+                        { name: "TWINS", on: root.split-enabled },
+                    ]: Rectangle {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        background: C.panel;
+                        border-width: 1px;
+                        border-color: C.line;
+                        Label { y: 7px; height: 14px; width: parent.width; horizontal-alignment: center; text: m.name; font-size: 10px; font-weight: 700; }
+                        Label { y: 24px; height: 13px; width: parent.width; horizontal-alignment: center; text: m.on ? "READY" : "ASLEEP"; font-size: 9px; color: m.on ? C.blue : C.dim; }
+                    }
+                }
+                Button { height: 44px; text: "> NEVER MIND (CANCEL)"; clicked => { root.toggle(); } }
+            }
+            if root.mood != 1: VerticalLayout {
+                spacing: 8px;
+                Button {
+                    height: 44px;
+                    primary: true;
+                    text: root.mood == 0 ? "> HIDE US! · " + root.default-label
+                        : root.mood == 4 ? "> TRY ANOTHER SERVER"
+                        : root.mood == 5 ? "> STOP TRYING"
+                        : "> SHOW ME OTHER PLACES";
+                    clicked => {
+                        if (root.mood == 0 || root.mood == 5) { root.toggle(); } else { root.tab = 1; }
+                    }
+                }
+                Button {
+                    height: 44px;
+                    text: root.mood == 0 ? "> TAKE ME SOMEWHERE ELSE"
+                        : root.mood == 4 ? "> DISCONNECT"
+                        : root.mood == 5 ? "> PICK ANOTHER SERVER"
+                        : "> DROP THE DISGUISE (DISCONNECT)";
+                    clicked => {
+                        if (root.mood == 0 || root.mood == 5) { root.tab = 1; } else { root.toggle(); }
+                    }
                 }
             }
         }
 
         // Servers
-        if root.logged-in && root.tab == 0: VerticalLayout {
+        if root.logged-in && root.tab == 1: VerticalLayout {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 8px;
@@ -440,9 +568,10 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Split tunnel
-        if root.logged-in && root.tab == 1: VerticalLayout {
+        // Split tunnel: the Twins' page
+        if root.logged-in && root.tab == 2 && root.split-view: VerticalLayout {
             spacing: 8px;
+            Button { text: "< SQUAD"; clicked => { root.split-view = false; root.picking = false; } }
             Toggle {
                 title: "Split tunnel";
                 hint: "Apps below bypass the VPN";
@@ -508,20 +637,47 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Settings
-        if root.logged-in && root.tab == 2: settings := ScrollView {
+        // Squad
+        if root.logged-in && root.tab == 2 && !root.split-view: ScrollView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
             content-width: self.visible-width;
             VerticalLayout {
                 alignment: start;
-                spacing: 8px;
+                spacing: 6px;
                 padding-right: 14px;
-                Toggle { title: root.linux ? "Start at login" : "Start with Windows"; hint: "Opens in the tray at sign-in"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
-                Toggle { title: "Auto connect"; hint: "Connect to the default when the app starts"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
-                Toggle { title: "Kill switch"; hint: "Block the internet if the VPN drops"; on: root.kill-switch; flipped(v) => { root.set-option("kill-switch", v); } }
-                Toggle { title: "Leak protection"; hint: "DNS only inside the VPN, IPv6 blocked"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }
-                Toggle { title: "Custom DNS"; hint: "Your own servers instead of Nord's"; on: root.custom-dns-on; flipped(v) => { root.set-option("custom-dns", v); } }
+                Member {
+                    art: self.on ? @image-url("../assets/story/bouncer.png") : @image-url("../assets/story/bouncer_zz.png");
+                    name: "BOUNCER";
+                    job: "Kill switch: no VPN, no entry";
+                    on: root.kill-switch;
+                    flipped(v) => { root.set-option("kill-switch", v); }
+                    opened => { root.set-option("kill-switch", !self.on); }
+                }
+                Member {
+                    art: self.on ? @image-url("../assets/story/plumber.png") : @image-url("../assets/story/plumber_zz.png");
+                    name: "PLUMBER";
+                    job: "Leak protection: plugs DNS and IPv6";
+                    on: root.leak-protection;
+                    flipped(v) => { root.set-option("leak-protection", v); }
+                    opened => { root.set-option("leak-protection", !self.on); }
+                }
+                Member {
+                    art: self.on ? @image-url("../assets/story/twins.png") : @image-url("../assets/story/twins_zz.png");
+                    name: "TWINS";
+                    job: "Split tunnel: " + root.split-apps.length + (root.split-apps.length == 1 ? " app goes around >" : " apps go around >");
+                    on: root.split-enabled;
+                    flipped(v) => { root.set-option("split", v); }
+                    opened => { root.split-view = true; }
+                }
+                Member {
+                    art: self.on ? @image-url("../assets/story/translator.png") : @image-url("../assets/story/translator_zz.png");
+                    name: "TRANSLATOR";
+                    job: self.on ? "Custom DNS: your own servers" : "Custom DNS: asleep... zz";
+                    on: root.custom-dns-on;
+                    flipped(v) => { root.set-option("custom-dns", v); }
+                    opened => { root.set-option("custom-dns", !self.on); }
+                }
                 if root.custom-dns-on: HorizontalLayout {
                     spacing: 8px;
                     Input {
@@ -535,45 +691,64 @@ export component MainWindow inherits Window {
                         clicked => { root.set-dns(root.custom-dns); }
                     }
                 }
-                Toggle { title: "Allow local network"; hint: "Printers, casting and file shares"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
+                Toggle { title: root.linux ? "Start at login" : "Start with Windows"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
+                Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
+                Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 HorizontalLayout {
-                    spacing: 8px;
-                    Button {
+                    spacing: 6px;
+                    for b[i] in [root.update-ready ? "INSTALL" : "UPDATE", "LOGO", "RESET LOGO", "SIGN OUT"]: Button {
                         horizontal-stretch: 1;
                         preferred-width: 0;
-                        text: "TRAY LOGO";
-                        clicked => { root.choose-logo(); }
+                        min-width: 0;
+                        primary: i == 0 && root.update-ready;
+                        text: b;
+                        clicked => {
+                            if (i == 0) {
+                                if (root.update-ready) { root.install-update(); } else { root.check-update(); }
+                            } else if (i == 1) {
+                                root.choose-logo();
+                            } else if (i == 2) {
+                                root.reset-logo();
+                            } else {
+                                root.logout();
+                            }
+                        }
                     }
-                    Button {
-                        horizontal-stretch: 1;
-                        preferred-width: 0;
-                        text: "DEFAULT ICON";
-                        clicked => { root.reset-logo(); }
-                    }
-                }
-                Button {
-                    text: "CHECK FOR UPDATES";
-                    clicked => { root.check-update(); }
-                }
-                if root.update-ready: Button {
-                    primary: true;
-                    text: "INSTALL UPDATE";
-                    clicked => { root.install-update(); }
                 }
                 Label {
-                    height: 16px;
+                    height: 14px;
                     text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
                     color: C.dim;
                     font-size: 10px;
-                }
-                Button {
-                    text: "SIGN OUT";
-                    clicked => { root.logout(); }
                 }
             }
         }
 
         if !root.logged-in: Rectangle { vertical-stretch: 1; }
+
+        // Tabs
+        if root.logged-in: HorizontalLayout {
+            height: 42px;
+            spacing: 6px;
+            for name[i] in ["STORY", "SERVERS", "SQUAD"]: Rectangle {
+                horizontal-stretch: 1;
+                preferred-width: 0;
+                background: root.tab == i ? C.tint : C.panel;
+                border-width: 1px;
+                border-color: root.tab == i ? C.blue : C.line;
+                Label {
+                    text: name;
+                    horizontal-alignment: center;
+                    color: root.tab == i ? C.blue : C.dim;
+                    font-weight: 700;
+                    font-size: 11px;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.tab = i; root.picking = false; root.split-view = false; }
+                }
+            }
+        }
     }
     // Edge, since there is no system frame.
     Rectangle { border-width: 1px; border-color: C.line; }

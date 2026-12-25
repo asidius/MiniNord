@@ -11,14 +11,15 @@ Small NordVPN (NordLynx/WireGuard) client. Unofficial: not made or endorsed by N
 
 **Status: builds and unit tests pass. Not yet tested against a real Nord account.**
 
-<p align="center"><img src="docs/screenshots.png" alt="Servers, split tunnel and settings screens (demo data)" width="100%"></p>
+<p align="center"><img src="docs/screenshots.png" alt="Story and squad screens (demo data)" width="100%"></p>
 
 ## Features
 - All countries and WireGuard servers, search, default server
 - Start with Windows, auto connect
 - Kill switch, leak protection (Nord DNS, IPv6 blocked), optional LAN access
+- Story mode: Mini reacts to the connection, and her squad stands for the settings
 - Split tunnel: chosen apps bypass the VPN
-- Tray icon: the mascot, blue hair when connected, grey when not. Settings > Tray logo takes your own PNG (tinted blue/grey) or ICO
+- Tray icon: the mascot, blue hair when connected, grey when not. Squad > Logo takes your own PNG (tinted blue/grey) or ICO
 - Updates itself from GitHub releases when you press Install
 
 ## Install (Windows 10/11)

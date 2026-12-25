@@ -14,6 +14,7 @@ mod icon;
 mod nord;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod split_proto;
+mod story;
 mod update;
 #[cfg(windows)]
 mod win;

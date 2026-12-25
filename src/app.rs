@@ -1,5 +1,5 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{config::{self, Settings, Target}, engine::{Command, Status}, icon::Mood, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
+use crate::{config::{self, Settings, Target}, engine::{Command, Status}, icon::Mood, nord::{self, Country, Server}, story, platform, update, platform::{Tray, TrayEvent}};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{channel, Sender}}, time::{Duration, Instant}};
@@ -27,6 +27,8 @@ struct App {
     /// Whether traffic gets through the current connection; None until checked.
     online: Option<bool>,
     retrying: bool,
+    /// Which line Mini is saying, and for which mood.
+    said: std::cell::Cell<Option<(Mood, usize)>>,
 }
 
 thread_local!(static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) });
@@ -48,6 +50,11 @@ fn later(f: impl FnOnce(&mut App) + Send + 'static) {
 
 fn row(title: impl Into<SharedString>, detail: impl Into<SharedString>, kind: i32, id: i32, default: bool) -> Row {
     Row { title: title.into(), detail: detail.into(), kind, id, default, tag: SharedString::new(), load: -1 }
+}
+
+/// Something that differs from one call to the next, to vary what Mini says.
+fn seed() -> usize {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize / 100 + d.as_secs() as usize)
 }
 
 fn file_name(path: &str) -> &str {
@@ -110,12 +117,26 @@ impl App {
         };
         let note = if mood == Mood::NoNet { " (no internet)" } else { "" };
         self.tray.set(mood, state != 0, &format!("MiniNord: {title}{note}"));
-        // The window mustn't claim all is well when nothing gets through.
-        let (state, title) = if mood == Mood::NoNet { (1, "No internet".to_string()) } else { (state, title) };
         let Some(w) = &self.window else { return };
-        w.set_state(state);
-        w.set_status_title(title.into());
-        w.set_status_detail(detail.into());
+        let (scene, tag, note) = match mood {
+            Mood::Off => (0, "NOT CONNECTED · EXPOSED".to_string(), String::new()),
+            Mood::Busy => (1, format!("TRANSFORMING · {detail}"), String::new()),
+            Mood::Checking => (2, format!("CONNECTED · {detail}"), String::new()),
+            Mood::Secured => (3, format!("SECURED · {detail}"), String::new()),
+            Mood::NoNet => (4, "CONNECTED · NO INTERNET".to_string(), String::new()),
+            Mood::Retry => (5, title.to_uppercase(), detail),
+        };
+        let index = match self.said.get() {
+            Some((m, i)) if m == mood => i,
+            last => story::pick(mood, last.map(|l| l.1), seed()),
+        };
+        self.said.set(Some((mood, index)));
+        w.set_mood(scene);
+        w.set_tag(tag.to_uppercase().into());
+        w.set_line(story::lines(mood)[index % story::lines(mood).len()].into());
+        // A warning, if there is one, matters more than the retry reason.
+        w.set_note(if self.message.is_empty() { note } else { self.message.clone() }.into());
+        w.set_default_label(self.settings.default_target.label().to_uppercase().into());
         w.set_message(self.message.as_str().into());
         w.set_busy(self.busy);
         w.set_update_ready(self.release.is_some());
@@ -519,6 +540,14 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     w.set_linux(cfg!(target_os = "linux"));
     w.set_mascot(slint::Image::from_rgba8(pixels));
     w.on_toggle(|| with(App::toggle));
+    w.on_new_line(|| {
+        with(|a| {
+            if let Some((mood, last)) = a.said.get() {
+                a.said.set(Some((mood, story::pick(mood, Some(last), seed()))));
+                a.refresh();
+            }
+        })
+    });
     w.on_login(|t| with(|a| a.login(t.into())));
     w.on_logout(|| {
         with(|a| {
@@ -553,6 +582,9 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
                 a.open_country(id as u32);
             } else if let Some(t) = a.target_of(kind, id) {
                 a.connect(Some(t));
+                if let Some(w) = &a.window {
+                    w.set_tab(0);
+                }
             }
         })
     });
@@ -655,7 +687,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let settings = config::load();
     let auto = (settings.auto_connect || reconnect) && config::load_key().is_some();
     update::tidy(settings.auto_start);
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false, said: Default::default() }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();

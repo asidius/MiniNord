@@ -1,0 +1,81 @@
+//! What Mini says in the window's dialogue box.
+use crate::icon::Mood;
+
+pub fn lines(mood: Mood) -> &'static [&'static str] {
+    match mood {
+        Mood::Off => &[
+            "Psst... we're out in the open and everyone can see us. Shall I hide us?",
+            "Um... your IP is showing. This is so embarrassing!",
+            "No disguise today? Bold. Very bold. I'm sweating.",
+            "Your provider is taking notes. Just saying...",
+            "One little click and we vanish. Pretty please?",
+            "I don't like it out here. Can we go somewhere safe?",
+        ],
+        Mood::Busy => &[
+            "Guardian mode... GO! Hold on, the squad is suiting up.",
+            "Ribbons, sparkles, encryption... almost there!",
+            "Don't look while I transform!",
+            "Putting on our disguise. One sec!",
+            "Moon tunnel power... make-up!",
+        ],
+        Mood::Checking => &["Disguise on! Let me check that the road is clear...", "Peeking outside... hang on a moment."],
+        Mood::Secured => &[
+            "Poof! We're invisible. Go do your thing, I've got the door.",
+            "All safe. Nobody is following us. I checked twice.",
+            "Disguise holding! You may browse, my liege.",
+            "They're looking for you somewhere else entirely. Hehe.",
+            "Guardian on duty. You relax.",
+            "Encrypted and fabulous.",
+        ],
+        Mood::Retry => &[
+            "Hey! We lost the tunnel. I'm getting it back, stay behind me!",
+            "Something knocked us off. Trying again...",
+            "Hold my hand, I'm finding another way in.",
+        ],
+        Mood::NoNet => &[
+            "I'm in, but nothing is getting through... sniff.",
+            "The tunnel is there but it's so quiet... hello?",
+            "I knocked and knocked. No internet answered.",
+            "Everything's stuck... can we try another place?",
+        ],
+    }
+}
+
+/// A line for this mood, different from `last` when there is a choice.
+pub fn pick(mood: Mood, last: Option<usize>, seed: usize) -> usize {
+    let n = lines(mood).len();
+    match last {
+        Some(l) if n > 1 => (l + 1 + seed % (n - 1)) % n,
+        _ => seed % n.max(1),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [Mood; 6] = [Mood::Off, Mood::Busy, Mood::Checking, Mood::Secured, Mood::Retry, Mood::NoNet];
+
+    #[test]
+    fn lines_fit_the_box() {
+        // Three rows of about 45 letters.
+        for m in ALL {
+            assert!(!lines(m).is_empty());
+            for l in lines(m) {
+                assert!(l.len() <= 90, "{l}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_line_twice_running() {
+        for m in ALL {
+            for last in 0..lines(m).len() {
+                for seed in 0..20 {
+                    let next = pick(m, Some(last), seed);
+                    assert!(next < lines(m).len() && next != last);
+                }
+            }
+        }
+    }
+}
