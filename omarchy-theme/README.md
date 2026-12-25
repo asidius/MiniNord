@@ -32,7 +32,7 @@ Mini's bar, with her head button, square workspaces, VPN status and meters.
 
 <sub>Render, not a screenshot.</sub>
 
-Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume) and the mascot in `fastfetch`:
+Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume), the mascot in `fastfetch` and [Talk to Mini](#talk-to-mini):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
@@ -41,6 +41,10 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 ## Talk to Mini
 
 Part of the full version. She runs on a local [Ollama](https://ollama.com) model, so chats stay on your PC.
+
+![Mini chat, settings and sprite](chat.png)
+
+<sub>Test render with a stand-in model. You see one window at a time on the desktop.</sub>
 
 - **Open her:** Super+Alt+M, or right-click her head in the bar.
 - **Set up:** open **Mini Settings** from the launcher and press **Set up Ollama** (installs from the official repos and downloads `qwen3.5:4b`, about 3-4 GB).

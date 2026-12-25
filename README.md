@@ -9,7 +9,7 @@
 
 Small NordVPN (NordLynx/WireGuard) client. Unofficial: not made or endorsed by Nord.
 
-**Status: builds and unit tests pass. Not yet tested against a real Nord account.**
+**Status: in use on Windows. The Arch version and Omarchy extras are not yet confirmed on real hardware.**
 
 <p align="center"><img src="docs/screenshots.png" alt="Story mode: not connected, connecting, secured and no internet (demo data)" width="100%"></p>
 
@@ -24,7 +24,8 @@ Turn a setting off and its guardian falls asleep.
 - Kill switch, leak protection (Nord DNS, IPv6 blocked), custom DNS, optional LAN access
 - Story mode: Mini reacts to the connection, and her squad stands for the settings
 - Split tunnel: chosen apps bypass the VPN
-- Tray icon: the mascot, blue hair when connected, grey when not. Squad > Logo takes your own PNG (tinted blue/grey) or ICO
+- Tray icon: the mascot in blue (secured), grey (no internet) or red (not connected), with pixel speech bubbles. Squad > Logo takes your own PNG (tinted to match) or ICO
+- Linux: `mininord --connect` and `mininord --disconnect` from a script or keybinding
 - Updates itself from GitHub releases when you press Install
 
 ## Install (Windows 10/11)
@@ -89,7 +90,7 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/uninstall.sh | sh
 ```
 
-Run an install command again to update, or after Omarchy updates. The full version runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country and server name need the latest MiniNord app. Not yet tested on a real Omarchy desktop.
+Run an install command again to update, or after Omarchy updates. The full version runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country, server name and VPN commands need the latest MiniNord app. Not yet tested on a real Omarchy desktop.
 
 ## Limits
 - Kill switch does not cover the time between boot and sign-in.
