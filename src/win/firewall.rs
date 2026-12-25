@@ -28,6 +28,8 @@ pub struct Rules {
     pub kill_switch: bool,
     pub leak_protection: bool,
     pub allow_lan: bool,
+    /// The block survives a restart, until a connection or `unblock` replaces it.
+    pub boot: bool,
     pub tunnel_luid: Option<u64>,
     pub endpoint: Option<Ipv4Addr>,
     /// The only resolvers leak protection lets through.
@@ -38,6 +40,9 @@ enum Cond {
     Loopback,
     Interface(u64),
     Remote4(Ipv4Addr, u8),
+    /// Where a forwarded packet is going, and through which adapter.
+    Dest4(Ipv4Addr, u8),
+    Via(u64),
     Remote6([u8; 16], u8),
     RemotePort(u16),
     LocalPort(u16),
@@ -54,6 +59,9 @@ const IN4: Layer = Layer { key: FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, v6: false };
 const OUT6: Layer = Layer { key: FWPM_LAYER_ALE_AUTH_CONNECT_V6, v6: true };
 const IN6: Layer = Layer { key: FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6, v6: true };
 const ALL: [Layer; 4] = [OUT4, IN4, OUT6, IN6];
+/// Traffic routed for virtual machines and containers.
+const FWD4: Layer = Layer { key: FWPM_LAYER_IPFORWARD_V4, v6: false };
+const FWD6: Layer = Layer { key: FWPM_LAYER_IPFORWARD_V6, v6: true };
 
 struct Spec {
     layer: Layer,
@@ -61,11 +69,12 @@ struct Spec {
     weight: u8,
     permit: bool,
     conds: Vec<Cond>,
+    flags: u32,
 }
 
 fn specs(r: &Rules) -> Vec<Spec> {
     let mut v = Vec::new();
-    let mut add = |layer: Layer, sublayer: GUID, weight: u8, permit: bool, conds: Vec<Cond>| v.push(Spec { layer, sublayer, weight, permit, conds });
+    let mut add = |layer: Layer, sublayer: GUID, weight: u8, permit: bool, conds: Vec<Cond>| v.push(Spec { layer, sublayer, weight, permit, conds, flags: 0 });
     let link_local: [u8; 16] = std::net::Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0).octets();
     let multicast6: [u8; 16] = std::net::Ipv6Addr::new(0xff00, 0, 0, 0, 0, 0, 0, 0).octets();
 
@@ -106,6 +115,18 @@ fn specs(r: &Rules) -> Vec<Spec> {
             }
         }
     }
+    if r.kill_switch {
+        for l in [FWD4, FWD6] {
+            add(l, BASE, 0, false, vec![]);
+            if let Some(luid) = r.tunnel_luid {
+                add(l, BASE, 11, true, vec![Cond::Via(luid)]);
+            }
+        }
+        // Replies on their way back to a virtual machine.
+        for (net, bits) in LAN4 {
+            add(FWD4, BASE, 9, true, vec![Cond::Dest4(net, bits)]);
+        }
+    }
     // Port 53 is judged by the DNS sublayer alone.
     if r.leak_protection {
         for l in [OUT4, OUT6] {
@@ -117,6 +138,17 @@ fn specs(r: &Rules) -> Vec<Spec> {
             for ip in r.dns {
                 add(OUT4, DNS, 11, true, vec![Cond::Interface(luid), Cond::Remote4(ip, 32), Cond::RemotePort(53)]);
             }
+        }
+    }
+    if r.boot {
+        for s in &mut v {
+            s.flags = FWPM_FILTER_FLAG_PERSISTENT;
+        }
+        // Covers the moments before the firewall service is up.
+        for layer in ALL {
+            let spec = |weight, permit, conds| Spec { layer, sublayer: GUID::from_u128(0), weight, permit, conds, flags: FWPM_FILTER_FLAG_BOOTTIME };
+            v.push(spec(0, false, vec![]));
+            v.push(spec(12, true, vec![Cond::Loopback]));
         }
     }
     v
@@ -166,6 +198,8 @@ impl Engine {
             let mut name = wide(label);
             let mut s: FWPM_SUBLAYER0 = unsafe { std::mem::zeroed() };
             s.subLayerKey = key;
+            // So that filters which survive a restart can live in it.
+            s.flags = FWPM_SUBLAYER_FLAG_PERSISTENT;
             s.displayData.name = name.as_mut_ptr();
             s.weight = weight;
             let code = unsafe { FwpmSubLayerAdd0(self.0, &s, null_mut()) };
@@ -218,14 +252,14 @@ impl Engine {
                     val.r#type = FWP_UINT32;
                     val.Anonymous.uint32 = FWP_CONDITION_FLAG_IS_LOOPBACK;
                 }
-                Cond::Interface(l) => {
-                    fc.fieldKey = FWPM_CONDITION_IP_LOCAL_INTERFACE;
+                Cond::Interface(l) | Cond::Via(l) => {
+                    fc.fieldKey = if matches!(c, Cond::Via(_)) { FWPM_CONDITION_IP_FORWARD_INTERFACE } else { FWPM_CONDITION_IP_LOCAL_INTERFACE };
                     luids.push(Box::new(*l));
                     val.r#type = FWP_UINT64;
                     val.Anonymous.uint64 = &mut **luids.last_mut().unwrap();
                 }
-                Cond::Remote4(ip, bits) => {
-                    fc.fieldKey = FWPM_CONDITION_IP_REMOTE_ADDRESS;
+                Cond::Remote4(ip, bits) | Cond::Dest4(ip, bits) => {
+                    fc.fieldKey = if matches!(c, Cond::Dest4(..)) { FWPM_CONDITION_IP_DESTINATION_ADDRESS } else { FWPM_CONDITION_IP_REMOTE_ADDRESS };
                     let mask = u32::MAX.checked_shl(32 - *bits as u32).unwrap_or(0);
                     v4.push(Box::new(FWP_V4_ADDR_AND_MASK { addr: u32::from(*ip), mask }));
                     val.r#type = FWP_V4_ADDR_MASK;
@@ -254,6 +288,7 @@ impl Engine {
         let mut name = wide("MiniNord");
         let mut f: FWPM_FILTER0 = unsafe { std::mem::zeroed() };
         f.filterKey = key;
+        f.flags = spec.flags;
         f.displayData.name = name.as_mut_ptr();
         f.layerKey = spec.layer.key;
         f.subLayerKey = spec.sublayer;
@@ -269,5 +304,48 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         unsafe { FwpmEngineClose0(self.0) };
+    }
+}
+
+/// Changes the machine's firewall, so only CI's throwaway Windows runs it.
+#[cfg(test)]
+mod live {
+    use super::*;
+    use std::{net::TcpStream, time::Duration};
+
+    fn online() -> bool {
+        (0..3).any(|_| TcpStream::connect_timeout(&([1, 1, 1, 1], 443).into(), Duration::from_secs(3)).is_ok())
+    }
+
+    #[test]
+    #[ignore]
+    fn kill_switch_blocks_and_releases() {
+        assert!(online(), "no network to start with");
+        for boot in [false, true] {
+            let engine = Engine::open(false).unwrap();
+            engine.add_sublayers().unwrap();
+            let rules = Rules { kill_switch: true, leak_protection: true, allow_lan: false, boot, tunnel_luid: Some(1), endpoint: Some(Ipv4Addr::new(192, 0, 2, 1)), dns: [Ipv4Addr::new(9, 9, 9, 9); 2] };
+            let applied = engine.apply(&rules);
+            let blocked = !online();
+            // Closing the session must not lift it.
+            drop(engine);
+            let still = !online();
+            crate::win::unblock();
+            assert_eq!(applied, Ok(()), "boot = {boot}");
+            assert!(blocked && still, "traffic got through, boot = {boot}");
+            assert!(online(), "still blocked after unblock, boot = {boot}");
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn key_folder_is_admin_only() {
+        crate::config::save_key("test-key").unwrap();
+        assert_eq!(crate::config::load_key().as_deref(), Some("test-key"));
+        let dir = crate::win::install_dir().join("private");
+        let out = std::process::Command::new(crate::win::system32().join("icacls.exe")).arg(dir.join("key.bin")).output().unwrap();
+        let acl = String::from_utf8_lossy(&out.stdout).to_string();
+        crate::config::forget_key();
+        assert!(acl.contains("Administrators") && !acl.contains("Users:"), "{acl}");
     }
 }

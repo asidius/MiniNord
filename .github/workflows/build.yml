@@ -4,7 +4,8 @@ permissions:
   contents: read
 on:
   push:
-    branches: [main]
+    # test/** builds and tests without publishing.
+    branches: [main, 'test/**']
   workflow_dispatch:
 jobs:
   arch-package:
@@ -42,6 +43,14 @@ jobs:
       - run: cargo build --release --locked --target x86_64-pc-windows-gnu
         env:
           MININORD_BUILD: ${{ github.run_number }}
+      - name: Build the tests that need real Windows
+        run: |
+          cargo test --locked --no-run --target x86_64-pc-windows-gnu
+          cp "$(ls target/x86_64-pc-windows-gnu/debug/deps/mininord-*.exe | head -n1)" mininord-tests.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-tests
+          path: mininord-tests.exe
       - run: cp target/x86_64-pc-windows-gnu/release/mininord.exe MiniNord.exe
       - run: makensis -V2 -DVERSION=${{ github.run_number }} installer/mininord.nsi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -50,8 +59,18 @@ jobs:
           path: |
             MiniNord-Setup.exe
             MiniNord.exe
+  windows-test:
+    needs: windows-exe
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-tests
+      - name: Firewall and key folder on real Windows
+        run: .\mininord-tests.exe --ignored --test-threads=1
   release:
-    needs: [arch-package, windows-exe]
+    needs: [arch-package, windows-exe, windows-test]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -60,6 +79,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          pattern: "{arch,MiniNord}"
           merge-multiple: true
       - name: Publish release (the app updates from this)
         env:

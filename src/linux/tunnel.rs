@@ -78,7 +78,7 @@ fn apply(r: Rules) -> Result<(), String> {
     run_with("nft", &["-f", "-"], &ruleset(r)).map(drop)
 }
 
-fn routes_down() {
+pub fn routes_down() {
     let _ = ip(&format!("-4 rule del not fwmark {MARK} table {MARK}"));
     let _ = ip("-4 rule del table main suppress_prefixlength 0");
     let _ = ip(&format!("link del {DEV}"));
@@ -86,6 +86,15 @@ fn routes_down() {
 
 pub fn unblock() {
     let _ = run("nft", &["delete", "table", "inet", "mininord"]);
+}
+
+pub fn is_blocking() -> bool {
+    run("nft", &["list", "table", "inet", "mininord"]).is_ok_and(|t| t.contains("drop"))
+}
+
+/// The rules to load at start-up, before there is a tunnel.
+pub fn boot_rules(allow_lan: bool) -> String {
+    ruleset(Rules { kill_switch: true, leak_protection: true, allow_lan, split: false, dns: nord::dns_for(false, "") })
 }
 
 pub fn remove_leftovers() {

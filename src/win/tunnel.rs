@@ -250,10 +250,13 @@ pub fn unblock() {
     }
 }
 
-/// Clear anything a crash or forced shutdown left behind.
-pub fn cleanup_leftovers() {
+/// Clear anything a crash or forced shutdown left behind. `hold` keeps the
+/// block, for a start that is about to connect.
+pub fn cleanup_leftovers(hold: bool) {
     Split::remove_leftover();
-    unblock();
+    if !hold {
+        unblock();
+    }
 }
 
 pub struct Session {
@@ -276,7 +279,7 @@ impl Session {
     pub fn connect(server: &Server, private_key: &str, s: &Settings, blocked: &mut bool) -> Result<Session, String> {
         let endpoint: Ipv4Addr = server.station.parse().map_err(|_| "Server has no IPv4 address")?;
         let guard = Guard::new(s)?;
-        let mut rules = firewall::Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, tunnel_luid: None, endpoint: Some(endpoint), dns: nord::dns_for(s.custom_dns_on, &s.custom_dns) };
+        let mut rules = firewall::Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, boot: s.kill_switch && s.boot_block, tunnel_luid: None, endpoint: Some(endpoint), dns: nord::dns_for(s.custom_dns_on, &s.custom_dns) };
         // Block first, even with no network yet, then bring the tunnel up.
         guard.engine().apply(&rules)?;
         *blocked |= s.kill_switch;

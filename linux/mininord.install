@@ -1,6 +1,8 @@
 post_install() {
     systemctl daemon-reload
     systemctl enable --now mininord.socket
+    # Does nothing unless "Block until connected" is on.
+    systemctl enable mininord-boot.service
 }
 
 post_upgrade() {
@@ -9,6 +11,7 @@ post_upgrade() {
 
 pre_remove() {
     systemctl disable --now mininord.socket
+    systemctl disable mininord-boot.service
     systemctl stop mininord.service
     /usr/bin/mininord --cleanup
 }

@@ -1,8 +1,13 @@
 //! `mininord --daemon`: runs as root, started by systemd when the window connects.
-use crate::{config, engine::{self, Command, Status}};
-use std::{io::{BufRead, BufReader, Write}, os::{fd::FromRawFd, unix::net::{UnixListener, UnixStream}}, sync::{mpsc::channel, Arc, Mutex}};
+//!
+//! Any program running as the user can reach the socket, so nothing from it is
+//! taken on trust: lowering protection needs a password, and a server is only
+//! used once Nord itself has confirmed it.
+use super::{tunnel, Reply};
+use crate::{config::{self, Settings, Target}, engine::{self, Command, Status}, nord::{self, Server}};
+use std::{io::{BufRead, BufReader, Read, Write}, os::{fd::{AsRawFd, FromRawFd}, unix::net::{UnixListener, UnixStream}}, sync::{mpsc::channel, Arc, Mutex}};
 
-type Line = (Status, Option<String>);
+type Client = Arc<Mutex<Option<UnixStream>>>;
 
 /// The connected server, readable by desktop widgets.
 fn publish(status: &Status) {
@@ -17,8 +22,83 @@ fn publish(status: &Status) {
     }
 }
 
+fn send(to: &Client, reply: &Reply) {
+    if let (Some(s), Ok(text)) = (to.lock().unwrap().as_mut(), serde_json::to_string(reply)) {
+        let _ = writeln!(s, "{text}");
+    }
+}
+
+/// True if `new` leaves the computer less protected than `old`.
+fn weakens(old: &Settings, new: &Settings) -> bool {
+    let skipping = |s: &Settings| if s.split_enabled { s.split_apps.clone() } else { Vec::new() };
+    (old.kill_switch && !new.kill_switch)
+        || (old.leak_protection && !new.leak_protection)
+        || (!old.allow_lan && new.allow_lan)
+        || (old.boot_block && !new.boot_block)
+        || (new.custom_dns_on && (!old.custom_dns_on || old.custom_dns != new.custom_dns))
+        || skipping(new).iter().any(|a| !skipping(old).contains(a))
+}
+
+/// Ask polkit, which prompts for an administrator password.
+fn authorised(client: &UnixStream) -> bool {
+    // SAFETY: getsockopt fills a ucred of the size we pass.
+    let mut peer: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    if unsafe { libc::getsockopt(client.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&mut peer as *mut libc::ucred).cast(), &mut len) } != 0 {
+        return false;
+    }
+    if peer.uid == 0 {
+        return true;
+    }
+    // The start time stops a reused process id from borrowing the answer.
+    let stat = std::fs::read_to_string(format!("/proc/{}/stat", peer.pid)).unwrap_or_default();
+    let Some(start) = stat.rsplit(')').next().and_then(|s| s.split_whitespace().nth(19)) else { return false };
+    std::process::Command::new("/usr/bin/pkcheck")
+        .args(["--action-id", "io.github.asidius.mininord.change", "--allow-user-interaction", "--process"])
+        .arg(format!("{},{start},{}", peer.pid, peer.uid))
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Servers Nord has vouched for, so a reconnect works while traffic is blocked.
+#[derive(Default)]
+struct Known(Vec<Server>);
+
+impl Known {
+    fn has(&self, s: &Server) -> bool {
+        self.0.iter().any(|k| k.hostname == s.hostname && k.station == s.station && k.public_key == s.public_key)
+    }
+    fn add(&mut self, s: &Server) {
+        if !self.has(s) {
+            self.0.retain(|k| k.hostname != s.hostname);
+            self.0.push(s.clone());
+            if self.0.len() > 100 {
+                self.0.remove(0);
+            }
+            config::save_record("known.json", &self.0);
+        }
+    }
+    /// Look the server up with Nord if it hasn't been seen before.
+    fn confirm(&mut self, s: &Server) -> bool {
+        if !self.has(s) {
+            if let Ok(list) = nord::servers(Some(s.country_id), 5000) {
+                if let Some(real) = list.iter().find(|r| r.hostname == s.hostname && r.station == s.station && r.public_key == s.public_key) {
+                    self.add(real);
+                }
+            }
+        }
+        self.has(s)
+    }
+}
+
+/// Load or clear the rules that systemd applies at start-up.
+fn set_boot_rules(s: &Settings) {
+    let rules = (s.kill_switch && s.boot_block).then(|| tunnel::boot_rules(s.allow_lan));
+    config::save_text("boot.nft", rules.as_deref());
+}
+
 pub fn daemon() -> Result<(), String> {
-    // Keeps the key in /var/lib/MiniNord, readable by root only.
+    // Keeps its files in /var/lib/MiniNord, readable by root only.
     std::env::set_var("APPDATA", "/var/lib");
     let listener = if std::env::var("LISTEN_FDS").as_deref() == Ok("1") {
         // SAFETY: systemd passes the listening socket as descriptor 3.
@@ -28,24 +108,31 @@ pub fn daemon() -> Result<(), String> {
         let _ = std::fs::remove_file(&path);
         UnixListener::bind(&path).map_err(|e| format!("Can't listen on {path}: {e}"))?
     };
-    super::tunnel::remove_leftovers();
+    // A block left by a crash, an update or start-up stays until replaced or
+    // lifted on purpose.
+    tunnel::routes_down();
+    let mut accepted: Settings = config::load_record("accepted.json");
+    if !accepted.kill_switch {
+        tunnel::unblock();
+    }
+    let mut engaged = tunnel::is_blocking();
+    let start = if engaged { Status::Waiting { reason: "The kill switch is still on".into(), blocked: true } } else { Status::Off };
 
-    let client: Arc<Mutex<Option<UnixStream>>> = Arc::default();
-    let last: Arc<Mutex<Line>> = Arc::new(Mutex::new((Status::Off, None)));
-    let send = |to: &Mutex<Option<UnixStream>>, line: &Line| {
-        if let (Some(s), Ok(text)) = (to.lock().unwrap().as_mut(), serde_json::to_string(line)) {
-            let _ = writeln!(s, "{text}");
-        }
-    };
+    let client: Client = Arc::default();
+    let last: Arc<Mutex<(Status, Option<String>)>> = Arc::new(Mutex::new((start, None)));
+    let known = Arc::new(Mutex::new(Known(config::load_record("known.json"))));
     let (tx, rx) = channel();
     let worker = {
-        let (client, last) = (client.clone(), last.clone());
+        let (client, last, known) = (client.clone(), last.clone(), known.clone());
         std::thread::spawn(move || {
             engine::run(rx, |status, warning| {
                 publish(&status);
-                let line = (status, warning);
-                send(&client, &line);
-                *last.lock().unwrap() = line;
+                if let Status::Connected(s) = &status {
+                    // Picked by the engine or confirmed below.
+                    known.lock().unwrap().add(s);
+                }
+                send(&client, &Reply::Status(status.clone(), warning.clone()));
+                *last.lock().unwrap() = (status, warning);
             })
         })
     };
@@ -54,21 +141,72 @@ pub fn daemon() -> Result<(), String> {
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         let Ok(reader) = stream.try_clone() else { continue };
+        let Ok(peer) = stream.try_clone() else { continue };
         *client.lock().unwrap() = Some(stream);
-        send(&client, &last.lock().unwrap().clone());
-        for line in BufReader::new(reader).lines().map_while(Result::ok) {
-            let Ok((command, key)) = serde_json::from_str::<(Command, Option<String>)>(&line) else { continue };
-            if let Some(key) = key {
-                if let Err(e) = config::save_key(&key) {
-                    send(&client, &(Status::Off, Some(e)));
+        let (status, warning) = last.lock().unwrap().clone();
+        send(&client, &Reply::Status(status, warning));
+        let mut reader = BufReader::new(reader);
+        loop {
+            // No command is anywhere near this long.
+            let mut line = String::new();
+            if !matches!((&mut reader).take(1 << 18).read_line(&mut line), Ok(n) if n > 0) {
+                break;
+            }
+            let Ok(command) = serde_json::from_str::<Command>(&line) else { continue };
+            let needs_password = match &command {
+                Command::Connect(s) | Command::Update(s) => weakens(&accepted, s),
+                Command::Disconnect | Command::Quit | Command::ForgetKey => engaged,
+                // The block stays, so nothing is exposed.
+                Command::Handover => engaged && !accepted.kill_switch,
+                Command::SetKey(_) => false,
+            };
+            let connecting = matches!(command, Command::Connect(_));
+            if needs_password && !authorised(&peer) {
+                send(&client, &Reply::Refused(accepted.clone(), "Password not given, so nothing changed".into()));
+                continue;
+            }
+            let command = match command {
+                // Both decide where the next connection goes.
+                Command::Connect(mut s) | Command::Update(mut s) => {
+                    let mut known = known.lock().unwrap();
+                    if let Target::Server(x) = &s.default_target {
+                        if !known.confirm(x) {
+                            let (status, _) = last.lock().unwrap().clone();
+                            send(&client, &Reply::Status(status, Some("Nord couldn't confirm that server".into())));
+                            continue;
+                        }
+                    }
+                    s.last_server = s.last_server.filter(|l| known.has(l));
+                    s.default_server = s.default_server.filter(|l| known.has(l));
+                    accepted = s.clone();
+                    if connecting {
+                        engaged = true;
+                        Command::Connect(s)
+                    } else {
+                        Command::Update(s)
+                    }
                 }
-            }
-            if matches!(command, Command::Disconnect | Command::Quit) {
-                config::forget_key();
-            }
-            let quit = matches!(command, Command::Quit);
+                Command::SetKey(key) => {
+                    if let Err(e) = config::save_key(&key) {
+                        send(&client, &Reply::Status(Status::Off, Some(e)));
+                    }
+                    continue;
+                }
+                Command::ForgetKey => {
+                    config::forget_key();
+                    continue;
+                }
+                Command::Disconnect => {
+                    engaged = false;
+                    Command::Disconnect
+                }
+                other => other,
+            };
+            config::save_record("accepted.json", &accepted);
+            set_boot_rules(&accepted);
+            let stop = matches!(command, Command::Quit | Command::Handover);
             let _ = tx.send(command);
-            if quit {
+            if stop {
                 let _ = worker.join();
                 *client.lock().unwrap() = None;
                 return Ok(());
@@ -76,4 +214,30 @@ pub fn daemon() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_lowering_protection_needs_a_password() {
+        let old = Settings::default();
+        let with = |f: fn(&mut Settings)| {
+            let mut s = old.clone();
+            f(&mut s);
+            s
+        };
+        assert!(!weakens(&old, &old));
+        assert!(!weakens(&old, &with(|s| s.boot_block = true)));
+        assert!(!weakens(&old, &with(|s| s.allow_lan = false)));
+        assert!(!weakens(&old, &with(|s| s.split_apps.push("/usr/bin/x".into()))));
+        assert!(weakens(&old, &with(|s| s.kill_switch = false)));
+        assert!(weakens(&old, &with(|s| s.leak_protection = false)));
+        assert!(weakens(&old, &with(|s| s.custom_dns_on = true)));
+        assert!(weakens(&old, &with(|s| {
+            s.split_enabled = true;
+            s.split_apps.push("/usr/bin/x".into());
+        })));
+    }
 }

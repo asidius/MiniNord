@@ -36,7 +36,16 @@ impl Session {
     }
 }
 pub fn unblock() {}
-pub fn cleanup_leftovers() {}
+pub fn cleanup_leftovers(_: bool) {}
+pub fn has_key() -> bool {
+    crate::config::load_key().is_some()
+}
+pub fn store_key(key: &str, _: &std::sync::mpsc::Sender<crate::engine::Command>) -> Result<(), String> {
+    crate::config::save_key(key)
+}
+pub fn drop_key(_: &std::sync::mpsc::Sender<crate::engine::Command>) {
+    crate::config::forget_key();
+}
 pub fn acquire_single_instance() -> bool {
     true
 }

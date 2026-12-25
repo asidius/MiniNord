@@ -37,6 +37,32 @@ pub fn flush_dns() {
     let _ = std::process::Command::new(exe).arg("/flushdns").stdout(std::process::Stdio::null()).creation_flags(CREATE_NO_WINDOW).status();
 }
 
+/// A folder that only administrators and Windows can open. The rights are set
+/// before anything is written into it.
+pub fn admin_only(dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("Can't create a private folder: {e}"))?;
+    let ok = std::process::Command::new(super::system32().join("icacls.exe"))
+        .arg(dir)
+        .args(["/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"])
+        .stdout(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .is_ok_and(|s| s.success());
+    ok.then_some(()).ok_or_else(|| "Windows couldn't lock the key folder".into())
+}
+
+pub fn has_key() -> bool {
+    crate::config::load_key().is_some()
+}
+
+pub fn store_key(key: &str, _: &std::sync::mpsc::Sender<crate::engine::Command>) -> Result<(), String> {
+    crate::config::save_key(key)
+}
+
+pub fn drop_key(_: &std::sync::mpsc::Sender<crate::engine::Command>) {
+    crate::config::forget_key();
+}
+
 fn schtasks(args: &[&str]) -> bool {
     let exe = super::system32().join("schtasks.exe");
     std::process::Command::new(exe).args(args).creation_flags(CREATE_NO_WINDOW).status().map(|s| s.success()).unwrap_or(false)

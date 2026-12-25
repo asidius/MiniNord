@@ -21,6 +21,8 @@ package() {
     install -Dm755 target/release/mininord "$pkgdir/usr/bin/mininord"
     install -Dm644 linux/mininord.service "$pkgdir/usr/lib/systemd/system/mininord.service"
     install -Dm644 linux/mininord.socket "$pkgdir/usr/lib/systemd/system/mininord.socket"
+    install -Dm644 linux/mininord-boot.service "$pkgdir/usr/lib/systemd/system/mininord-boot.service"
+    install -Dm644 linux/io.github.asidius.mininord.policy "$pkgdir/usr/share/polkit-1/actions/io.github.asidius.mininord.policy"
     install -Dm644 linux/mininord.desktop "$pkgdir/usr/share/applications/mininord.desktop"
     install -Dm644 linux/mininord.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/mininord.png"
 }

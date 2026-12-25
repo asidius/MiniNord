@@ -9,6 +9,11 @@ pub enum Command {
     /// Settings that apply to a live connection changed.
     Update(Settings),
     Quit,
+    /// Stop for an update or a shutdown, leaving the kill switch in place.
+    Handover,
+    /// Only the Linux service uses these two.
+    SetKey(String),
+    ForgetKey,
 }
 
 #[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
@@ -28,7 +33,8 @@ fn candidates(s: &Settings) -> Result<Vec<Server>, String> {
     };
     // Offline or blocked: fall back to the last server that worked, but only
     // if it satisfies the chosen country.
-    let last = s.last_server.clone().filter(|l| !matches!(&s.default_target, Target::Country(id, _) if l.country_id != *id));
+    let fits = |l: &&Server| !matches!(&s.default_target, Target::Country(id, _) if l.country_id != *id);
+    let last = s.last_server.iter().chain(&s.default_server).find(fits).cloned();
     match (fetched, last) {
         (Ok(list), _) if !list.is_empty() => Ok(list),
         (_, Some(l)) => Ok(vec![l]),
@@ -91,6 +97,11 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                 }
                 continue;
             }
+            Ok(Command::Handover) => {
+                drop(session);
+                return;
+            }
+            Ok(Command::SetKey(_) | Command::ForgetKey) => continue,
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }

@@ -29,6 +29,34 @@ struct App {
     retrying: bool,
     /// Which line Mini is saying, and for which mood.
     said: std::cell::Cell<Option<(Mood, usize)>>,
+    /// Waiting for the tunnel to come down before doing this.
+    after_off: Option<After>,
+}
+
+#[derive(Clone, Copy)]
+enum After {
+    Quit,
+    SignOut,
+}
+
+/// The Linux service wanted a password and didn't get it: show what still applies.
+#[cfg(all(target_os = "linux", not(feature = "demo")))]
+pub fn refused(kept: Settings, why: String) {
+    later(move |a| {
+        a.after_off = None;
+        let s = &mut a.settings;
+        s.kill_switch = kept.kill_switch;
+        s.leak_protection = kept.leak_protection;
+        s.allow_lan = kept.allow_lan;
+        s.custom_dns_on = kept.custom_dns_on;
+        s.custom_dns = kept.custom_dns;
+        s.split_enabled = kept.split_enabled;
+        s.split_apps = kept.split_apps;
+        s.boot_block = kept.boot_block;
+        config::save(&a.settings);
+        a.message = why;
+        a.refresh();
+    });
 }
 
 thread_local!(static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) });
@@ -142,13 +170,14 @@ impl App {
         w.set_update_ready(self.release.is_some());
         w.set_update_note(self.update_note.as_str().into());
         w.set_version(format!("build {}", update::build()).into());
-        w.set_logged_in(config::load_key().is_some());
+        w.set_logged_in(platform::has_key());
         let s = &self.settings;
         w.set_auto_start(s.auto_start);
         w.set_auto_connect(s.auto_connect);
         w.set_kill_switch(s.kill_switch);
         w.set_leak_protection(s.leak_protection);
         w.set_allow_lan(s.allow_lan);
+        w.set_boot_block(s.boot_block);
         w.set_split_enabled(s.split_enabled);
         w.set_custom_dns_on(s.custom_dns_on);
         w.set_split_apps(model(s.split_apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
@@ -158,7 +187,7 @@ impl App {
     }
 
     fn connect(&mut self, target: Option<Target>) {
-        if config::load_key().is_none() {
+        if !platform::has_key() {
             self.message = "Add your access token first".into();
         } else {
             let mut s = self.settings.clone();
@@ -263,10 +292,12 @@ impl App {
                 Ok(exe) => {
                     let mut cmd = std::process::Command::new(exe);
                     cmd.arg("--updated");
-                    if a.status != Status::Off {
+                    let live = a.status != Status::Off;
+                    if live {
                         cmd.arg("--connect");
                     }
                     match cmd.spawn() {
+                        Ok(_) if live && a.settings.kill_switch => a.stop(Command::Handover),
                         Ok(_) => a.quit(),
                         Err(e) => {
                             a.update_note = format!("Updated. Restart MiniNord ({e})");
@@ -318,10 +349,10 @@ impl App {
         self.message.clear();
         self.refresh();
         std::thread::spawn(move || {
-            let result = nord::private_key(&token).and_then(|k| config::save_key(&k));
+            let result = nord::private_key(&token);
             later(move |a| {
                 a.busy = false;
-                match result {
+                match result.and_then(|k| platform::store_key(&k, &a.engine)) {
                     Ok(()) => {
                         if a.countries.is_empty() {
                             a.fetch_countries();
@@ -357,19 +388,57 @@ impl App {
     fn set_option(&mut self, name: &str, on: bool) {
         match name {
             "auto-start" => match platform::set_auto_start(on) {
-                Ok(()) => self.change(false, |s| s.auto_start = on),
+                Ok(()) => {
+                    if !on && self.settings.boot_block {
+                        self.set_boot_block(false);
+                    }
+                    self.change(false, |s| s.auto_start = on)
+                }
                 Err(e) => {
                     self.message = e;
                     self.refresh();
                 }
             },
-            "auto-connect" => self.change(false, |s| s.auto_connect = on),
-            "kill-switch" => self.change(true, |s| s.kill_switch = on),
+            "auto-connect" => {
+                if !on && self.settings.boot_block {
+                    self.set_boot_block(false);
+                }
+                self.change(false, |s| s.auto_connect = on)
+            }
+            "kill-switch" => self.change(true, |s| {
+                s.kill_switch = on;
+                s.boot_block &= on;
+            }),
             "leak-protection" => self.change(true, |s| s.leak_protection = on),
             "allow-lan" => self.change(true, |s| s.allow_lan = on),
+            "boot-block" => self.set_boot_block(on),
             "split" => self.change(false, |s| s.split_enabled = on),
             "custom-dns" => self.change(true, |s| s.custom_dns_on = on),
             _ => {}
+        }
+    }
+
+    /// Blocking from start-up only makes sense if MiniNord then starts and
+    /// connects by itself, so turning it on turns those on too.
+    fn set_boot_block(&mut self, on: bool) {
+        if on {
+            if !self.settings.kill_switch {
+                self.message = "Turn the kill switch on first".into();
+                return self.refresh();
+            }
+            if let Err(e) = platform::set_auto_start(true) {
+                self.message = e;
+                return self.refresh();
+            }
+        }
+        self.change(true, |s| {
+            s.boot_block = on;
+            s.auto_start |= on;
+            s.auto_connect |= on;
+        });
+        // The Linux service needs to hear about it even when not connected.
+        if self.status == Status::Off {
+            let _ = self.engine.send(Command::Update(self.settings.clone()));
         }
     }
 
@@ -393,6 +462,9 @@ impl App {
     fn status_changed(&mut self, status: Status, warning: Option<String>) {
         if let Status::Connected(server) = &status {
             self.settings.last_server = Some(server.clone());
+            if matches!(&self.settings.default_target, Target::Country(id, _) if server.country_id == *id) {
+                self.settings.default_server = Some(server.clone());
+            }
             config::save(&self.settings);
         }
         self.message = warning.unwrap_or_default();
@@ -410,6 +482,16 @@ impl App {
         }
         self.status = status;
         self.refresh();
+        if self.status == Status::Off {
+            match self.after_off.take() {
+                Some(After::Quit) => self.stop(Command::Quit),
+                Some(After::SignOut) => {
+                    platform::drop_key(&self.engine);
+                    self.refresh();
+                }
+                None => {}
+            }
+        }
     }
 
     fn show(&mut self) {
@@ -435,7 +517,8 @@ impl App {
     /// Windows is going down: disconnect properly before we're killed.
     #[cfg(windows)]
     fn shutdown(&mut self) {
-        let _ = self.engine.send(Command::Quit);
+        let hold = self.settings.kill_switch && self.settings.boot_block;
+        let _ = self.engine.send(if hold { Command::Handover } else { Command::Quit });
         if let Some(worker) = self.worker.take() {
             // Windows only waits about five seconds.
             let deadline = Instant::now() + Duration::from_secs(4);
@@ -443,11 +526,23 @@ impl App {
                 std::thread::sleep(Duration::from_millis(50));
             }
         }
-        platform::unblock();
+        if !hold {
+            platform::unblock();
+        }
     }
 
     fn quit(&mut self) {
-        let _ = self.engine.send(Command::Quit);
+        // On Linux the service may ask for a password first.
+        if cfg!(all(target_os = "linux", not(feature = "demo"))) && self.status != Status::Off {
+            self.after_off = Some(After::Quit);
+            let _ = self.engine.send(Command::Disconnect);
+            return;
+        }
+        self.stop(Command::Quit);
+    }
+
+    fn stop(&mut self, last: Command) {
+        let _ = self.engine.send(last);
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
@@ -551,9 +646,8 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     w.on_login(|t| with(|a| a.login(t.into())));
     w.on_logout(|| {
         with(|a| {
+            a.after_off = Some(After::SignOut);
             let _ = a.engine.send(Command::Disconnect);
-            config::forget_key();
-            a.refresh();
         })
     });
     w.on_search_edited(|s| {
@@ -679,7 +773,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
             TrayEvent::Open => a.show(),
             TrayEvent::Toggle => a.toggle(),
             TrayEvent::Quit => a.quit(),
-            TrayEvent::Connect if config::load_key().is_none() => a.show(),
+            TrayEvent::Connect if !platform::has_key() => a.show(),
             TrayEvent::Connect => a.connect(None),
             #[cfg(all(target_os = "linux", not(feature = "demo")))]
             TrayEvent::Disconnect => {
@@ -691,13 +785,13 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
         })
     });
     let settings = config::load();
-    let auto = (settings.auto_connect || reconnect) && config::load_key().is_some();
+    let auto = (settings.auto_connect || reconnect) && platform::has_key();
     update::tidy(settings.auto_start);
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false, said: Default::default() }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false, said: Default::default(), after_off: None }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();
-        if !start_in_tray || config::load_key().is_none() {
+        if !start_in_tray || !platform::has_key() {
             a.show();
             // Make sure the window exists before the loop starts.
             if a.window.is_none() {

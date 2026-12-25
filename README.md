@@ -44,7 +44,7 @@ Download `mininord-x86_64.pkg.tar.zst` from the latest [release](https://github.
 
 Or build from a clone: `cd linux && makepkg -si`.
 
-Open MiniNord from the app launcher. Your user must be in the `wheel` group. The window runs as you; a root service (`mininord.socket`) does the networking and stops when you quit the app. Updates from the app ask for your password (needs a polkit agent). The tray icon needs a bar with a tray, such as Waybar.
+Open MiniNord from the app launcher. Your user must be in the `wheel` group. The window runs as you; a root service (`mininord.socket`) does the networking and stops when you quit the app. Updates, disconnecting and lowering protection ask for your password (needs a polkit agent). The tray icon needs a bar with a tray, such as Waybar.
 
 Linux notes: split tunnel apps are picked from the running list; connections they had open before being added stay in the VPN until reopened.
 
@@ -147,16 +147,18 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 
 ## Security
 - Keep the kill switch on. Without it, a hostile Wi-Fi network can route traffic around the VPN.
-- On Windows, install with `MiniNord-Setup.exe`. Settings are kept in Program Files, and only that copy updates itself.
-- Any program running as you can read your VPN key. On Arch, any program running as a `wheel` user can also control the VPN, including the server and DNS it uses.
+- **Block until connected** (off by default) extends the kill switch to start-up, so nothing gets out before the VPN is up.
+- On Windows, install with `MiniNord-Setup.exe`. Settings and the VPN key are kept in Program Files; only administrators can read the key, and only the installed copy updates itself.
+- On Arch the key is kept by the root service. Disconnecting or lowering protection asks for your password (needs a polkit agent), and only servers Nord confirms are used.
 - Updates are checked against GitHub's checksum but not signed: whoever controls this GitHub account controls updates.
 - The split tunnel driver and WireGuard library are the vendors' signed binaries.
 
 ## Limits
-- The kill switch does not cover the time between boot and sign-in.
-- It lifts when you quit, including the few seconds of an update restart.
-- After a crash, starting MiniNord again removes the block. A reboot also clears it.
-- On Windows, traffic from WSL and Hyper-V machines may not be covered.
+- The kill switch lifts when you disconnect or quit.
+- Without **Block until connected**, it does not cover the time between boot and sign-in.
+- After a crash the block stays on Arch until you connect or disconnect. On Windows, starting MiniNord lifts it unless it is about to auto connect.
+- If **Block until connected** ever leaves you offline, open MiniNord and press Disconnect, or turn the setting off.
+- On Windows, traffic from WSL and Hyper-V machines is filtered but has not been verified with them.
 
 ## Build
 `cargo build --release --target x86_64-pc-windows-gnu` (needs mingw-w64). On Linux, `cargo run --features demo` opens a UI-only demo.

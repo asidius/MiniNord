@@ -262,6 +262,7 @@ export component MainWindow inherits Window {
     in property <bool> kill-switch;
     in property <bool> leak-protection;
     in property <bool> allow-lan;
+    in property <bool> boot-block;
     in property <bool> split-enabled;
     in property <bool> custom-dns-on;
     in-out property <string> custom-dns;
@@ -694,6 +695,7 @@ export component MainWindow inherits Window {
                 Toggle { title: root.linux ? "Start at login" : "Start with Windows"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
                 Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
+                Toggle { title: "Block until connected"; hint: "No internet from start-up until the VPN is up"; on: root.boot-block; flipped(v) => { root.set-option("boot-block", v); } }
                 HorizontalLayout {
                     spacing: 6px;
                     for b[i] in [root.update-ready ? "INSTALL" : "UPDATE", "LOGO", "RESET LOGO", "SIGN OUT"]: Button {

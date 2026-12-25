@@ -1,0 +1,14 @@
+[Unit]
+Description=MiniNord block until connected
+DefaultDependencies=no
+After=local-fs.target nftables.service
+Before=network-pre.target
+Wants=network-pre.target
+ConditionPathExists=/var/lib/MiniNord/boot.nft
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nft -f /var/lib/MiniNord/boot.nft
+
+[Install]
+WantedBy=sysinit.target

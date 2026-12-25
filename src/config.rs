@@ -31,6 +31,8 @@ pub struct Settings {
     pub kill_switch: bool,
     pub leak_protection: bool,
     pub allow_lan: bool,
+    /// Keep the kill switch on from start-up until the VPN connects.
+    pub boot_block: bool,
     pub split_enabled: bool,
     pub split_apps: Vec<String>,
     /// Resolve through `custom_dns` instead of Nord's servers.
@@ -39,6 +41,9 @@ pub struct Settings {
     pub custom_dns: String,
     /// Last server that worked. Lets a reconnect happen without the API.
     pub last_server: Option<Server>,
+    /// Last server that matched the default country, for when the block is on
+    /// and Nord can't be asked.
+    pub default_server: Option<Server>,
 }
 
 impl Default for Settings {
@@ -50,11 +55,13 @@ impl Default for Settings {
             kill_switch: true,
             leak_protection: true,
             allow_lan: true,
+            boot_block: false,
             split_enabled: false,
             custom_dns_on: false,
             custom_dns: "9.9.9.9".into(),
             split_apps: Vec::new(),
             last_server: None,
+            default_server: None,
         }
     }
 }
@@ -124,19 +131,67 @@ pub fn save_countries(c: &[Country]) {
     }
 }
 
+/// On Windows only an administrator can read the folder, so other programs
+/// running as the user can't take the key. On Linux only the service has it.
+fn key_dir() -> PathBuf {
+    #[cfg(windows)]
+    return crate::platform::install_dir().join("private");
+    #[cfg(not(windows))]
+    dir()
+}
+
 /// The WireGuard private key. The access token itself is never stored.
 pub fn load_key() -> Option<String> {
-    let blob = std::fs::read(dir().join("key.bin")).ok()?;
-    String::from_utf8(crate::platform::unprotect(&blob)?).ok()
+    let read = |d: PathBuf| String::from_utf8(crate::platform::unprotect(&std::fs::read(d.join("key.bin")).ok()?)?).ok();
+    if let Some(key) = read(key_dir()) {
+        return Some(key);
+    }
+    // Older builds left it in the user's own folder: move it.
+    #[cfg(windows)]
+    if let Some(key) = read(dir()) {
+        if save_key(&key).is_ok() {
+            let _ = std::fs::remove_file(dir().join("key.bin"));
+        }
+        return Some(key);
+    }
+    None
 }
 
 pub fn save_key(key: &str) -> Result<(), String> {
     let blob = crate::platform::protect(key.as_bytes()).ok_or("Windows couldn't encrypt the key")?;
-    write("key.bin", &blob).map_err(|e| e.to_string())
+    #[cfg(windows)]
+    crate::platform::admin_only(&key_dir())?;
+    write_in(&key_dir(), "key.bin", &blob).map_err(|e| e.to_string())
 }
 
 pub fn forget_key() {
+    let _ = std::fs::remove_file(key_dir().join("key.bin"));
     let _ = std::fs::remove_file(dir().join("key.bin"));
+}
+
+/// The Linux service's own records, in its root-only folder.
+#[cfg(all(target_os = "linux", not(feature = "demo")))]
+pub fn load_record<T: serde::de::DeserializeOwned + Default>(name: &str) -> T {
+    std::fs::read(dir().join(name)).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+}
+
+#[cfg(all(target_os = "linux", not(feature = "demo")))]
+pub fn save_record(name: &str, value: &impl Serialize) {
+    if let Ok(d) = serde_json::to_vec(value) {
+        let _ = write(name, &d);
+    }
+}
+
+#[cfg(all(target_os = "linux", not(feature = "demo")))]
+pub fn save_text(name: &str, text: Option<&str>) {
+    match text {
+        Some(t) => {
+            let _ = write(name, t.as_bytes());
+        }
+        None => {
+            let _ = std::fs::remove_file(dir().join(name));
+        }
+    }
 }
 
 #[cfg(test)]

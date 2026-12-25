@@ -51,12 +51,12 @@ fn main() {
     }
     // Used by the uninstaller.
     if has("--cleanup") {
-        platform::cleanup_leftovers();
+        platform::cleanup_leftovers(false);
         let _ = platform::set_auto_start(false);
         return;
     }
     // After an update the previous copy may still be shutting down.
-    let mut tries = if has("--updated") { 50 } else { 1 };
+    let mut tries = if has("--updated") { 300 } else { 1 };
     while !platform::acquire_single_instance() {
         tries -= 1;
         if tries > 0 {
@@ -69,7 +69,10 @@ fn main() {
     if has("--disconnect") {
         return;
     }
-    platform::cleanup_leftovers();
+    // Don't lift a block that the connection about to be made will replace.
+    let settings = config::load();
+    let hold = settings.kill_switch && (settings.auto_connect || has("--connect")) && platform::has_key();
+    platform::cleanup_leftovers(hold);
     if let Err(e) = app::run(has("--tray"), has("--connect")) {
         // The kill switch stays on, as after a crash; opening again lifts it.
         eprintln!("MiniNord: {e}");
