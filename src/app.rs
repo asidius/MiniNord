@@ -491,6 +491,9 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
 }
 
 pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::error::Error>> {
+    // Start the UI backend first: until it runs, work queued with `later` is
+    // dropped, and starting in the tray creates no window to start it.
+    slint::BackendSelector::new().select()?;
     let (tx, rx) = channel();
     let worker = std::thread::spawn(move || platform::run_engine(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
     let tray = Tray::new(|event| {
