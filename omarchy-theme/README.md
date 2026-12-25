@@ -1,8 +1,14 @@
 # MiniNord theme for Omarchy
 
-![preview](preview.png)
+Omarchy 4. Two versions; the top bar is the main difference.
 
-Omarchy 4. Install the theme only:
+## Theme only
+
+Omarchy's own bar, recoloured.
+
+![theme only](preview.png)
+
+<sub>Render, not a screenshot.</sub>
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
@@ -18,7 +24,9 @@ This installs colours, wallpapers, window borders and shell colours only.
 
 Five wallpapers: Mini, the squad, Mini transforming, the original Mini and plain pixels. Switch between them with Omarchy's background picker.
 
-## Full concept
+## Full
+
+Mini's bar, with her head button, square workspaces, VPN status and meters.
 
 ![full version](full/preview.png)
 

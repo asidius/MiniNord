@@ -48,14 +48,21 @@ Linux notes: split tunnel apps are picked from the running list; connections the
 
 ## Omarchy theme
 
-![MiniNord on Omarchy](omarchy-theme/full/preview.png)
+For Omarchy 4. Pick one. The top bar is the main difference.
 
-<sub>Render of the full version, not a screenshot. The bar widgets and brackets use the theme's own code; the windows and popups are stand-ins. Your other bar widgets stay.</sub>
+**Theme only:** Omarchy's own bar, recoloured.
 
-For Omarchy 4. Pick one:
+![Theme only](omarchy-theme/preview.png)
+
+**Full:** Mini's bar, with her head button, square workspaces, VPN status and meters.
+
+![Full version](omarchy-theme/full/preview.png)
+
+<sub>Renders, not screenshots. Windows and popups are stand-ins. In the full version your other bar widgets stay.</sub>
 
 | | Theme only | Full |
 |---|:-:|:-:|
+| Top bar | Omarchy's, recoloured | Mini's |
 | Colours, five wallpapers, square blue borders | yes | yes |
 | Bar, launcher, menu and notification colours | yes | yes |
 | Mascot menu button, square workspaces, uppercase clock | | yes |
