@@ -1,8 +1,8 @@
 //! Puts the speech bubble by the tray icon, in a click-through-safe layered
 //! window that never takes focus.
 use super::wide;
-use crate::{bubble::{render, H, W}, icon::Mood};
-use std::{cell::RefCell, ptr::null_mut, time::Instant};
+use crate::{bubble::{pick, render, H, W}, icon::Mood};
+use std::{cell::RefCell, ptr::null_mut, time::{Instant, SystemTime, UNIX_EPOCH}};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -16,6 +16,7 @@ const LINGER_MS: u64 = 8000;
 
 struct State {
     mood: Mood,
+    saying: usize,
     /// Set when the mood changes; the bubble waits a moment before showing, so
     /// states that flash past (start-up, reconnects) stay quiet.
     since: Instant,
@@ -24,6 +25,22 @@ struct State {
 }
 
 thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
+thread_local!(static SAID: RefCell<Vec<(Mood, usize)>> = const { RefCell::new(Vec::new()) });
+
+/// Something new to say for this mood.
+fn choose(mood: Mood) -> usize {
+    let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| (d.as_nanos() / 100) as usize);
+    SAID.with(|said| {
+        let mut said = said.borrow_mut();
+        let i = said.iter().position(|s| s.0 == mood);
+        let saying = pick(mood, i.map(|i| said[i].1), seed);
+        match i {
+            Some(i) => said[i].1 = saying,
+            None => said.push((mood, saying)),
+        }
+        saying
+    })
+}
 thread_local!(static WINDOW: std::cell::Cell<HWND> = const { std::cell::Cell::new(null_mut()) });
 
 /// `owner` is the tray icon's window; `clicked` runs when the red bubble is clicked.
@@ -33,7 +50,7 @@ pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
         if s.as_ref().is_some_and(|s| s.mood == mood) {
             return false;
         }
-        *s = Some(State { mood, since: Instant::now(), owner, clicked });
+        *s = Some(State { mood, saying: choose(mood), since: Instant::now(), owner, clicked });
         true
     });
     if !changed {
@@ -92,7 +109,7 @@ fn anchor(owner: HWND) -> RECT {
     }
 }
 
-unsafe fn draw(hwnd: HWND, mood: Mood, t: u64, owner: HWND) {
+unsafe fn draw(hwnd: HWND, mood: Mood, saying: usize, t: u64, owner: HWND) {
     let icon = anchor(owner);
     let mut info: MONITORINFO = std::mem::zeroed();
     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
@@ -105,7 +122,7 @@ unsafe fn draw(hwnd: HWND, mood: Mood, t: u64, owner: HWND) {
     let below = icon.top < (work.top + work.bottom) / 2;
     let x = (centre - w / 2).clamp(work.left, (work.right - w).max(work.left));
     let y = if below { icon.bottom.max(work.top) } else { icon.top.min(work.bottom) - h };
-    let art = render(mood, t, (centre - x) / scale, below);
+    let art = render(mood, saying, t, (centre - x) / scale, below);
 
     let mut bi: BITMAPINFO = std::mem::zeroed();
     bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -137,11 +154,11 @@ unsafe fn draw(hwnd: HWND, mood: Mood, t: u64, owner: HWND) {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let current = || STATE.with(|s| s.borrow().as_ref().map(|s| (s.mood, s.since, s.owner, s.clicked)));
+    let current = || STATE.with(|s| s.borrow().as_ref().map(|s| (s.mood, s.since, s.owner, s.clicked, s.saying)));
     match msg {
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
         WM_TIMER => {
-            if let Some((mood, since, owner, _)) = current() {
+            if let Some((mood, since, owner, _, saying)) = current() {
                 let persists = mood != Mood::Secured;
                 let delay = if matches!(mood, Mood::Off | Mood::Retry) { 1500 } else { 300 };
                 let age = since.elapsed().as_millis() as u64;
@@ -152,7 +169,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                     } else if busy_screen() {
                         ShowWindow(hwnd, SW_HIDE);
                     } else {
-                        draw(hwnd, mood, age - delay, owner);
+                        draw(hwnd, mood, saying, age - delay, owner);
                         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                     }
                 }
@@ -160,7 +177,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             return 0;
         }
         WM_LBUTTONUP => {
-            if let Some((mood, _, owner, clicked)) = current() {
+            if let Some((mood, _, owner, clicked, _)) = current() {
                 if matches!(mood, Mood::Off | Mood::Retry) {
                     clicked(owner);
                 } else {

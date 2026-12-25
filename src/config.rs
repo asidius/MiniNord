@@ -33,8 +33,10 @@ pub struct Settings {
     pub allow_lan: bool,
     pub split_enabled: bool,
     pub split_apps: Vec<String>,
-    /// Pick the server where YouTube loads fastest.
-    pub google_fix: bool,
+    /// Resolve through `custom_dns` instead of Nord's servers.
+    #[serde(alias = "google_fix")]
+    pub custom_dns_on: bool,
+    pub custom_dns: String,
     /// Last server that worked. Lets a reconnect happen without the API.
     pub last_server: Option<Server>,
 }
@@ -49,7 +51,8 @@ impl Default for Settings {
             leak_protection: true,
             allow_lan: true,
             split_enabled: false,
-            google_fix: false,
+            custom_dns_on: false,
+            custom_dns: "9.9.9.9".into(),
             split_apps: Vec::new(),
             last_server: None,
         }

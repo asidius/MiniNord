@@ -158,7 +158,9 @@ export component MainWindow inherits Window {
     in property <bool> leak-protection;
     in property <bool> allow-lan;
     in property <bool> split-enabled;
-    in property <bool> google-fix;
+    in property <bool> custom-dns-on;
+    in-out property <string> custom-dns;
+    callback set-dns(string);
     in property <[Row]> rows;
     in property <[Row]> split-apps;
     in property <[Row]> running;
@@ -518,8 +520,21 @@ export component MainWindow inherits Window {
                 Toggle { title: root.linux ? "Start at login" : "Start with Windows"; hint: "Opens in the tray at sign-in"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
                 Toggle { title: "Auto connect"; hint: "Connect to the default when the app starts"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Kill switch"; hint: "Block the internet if the VPN drops"; on: root.kill-switch; flipped(v) => { root.set-option("kill-switch", v); } }
-                Toggle { title: "Leak protection"; hint: "Nord DNS only, IPv6 blocked"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }
-                Toggle { title: "Google fix"; hint: "Quad9 DNS on affected servers"; on: root.google-fix; flipped(v) => { root.set-option("google-fix", v); } }
+                Toggle { title: "Leak protection"; hint: "DNS only inside the VPN, IPv6 blocked"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }
+                Toggle { title: "Custom DNS"; hint: "Your own servers instead of Nord's"; on: root.custom-dns-on; flipped(v) => { root.set-option("custom-dns", v); } }
+                if root.custom-dns-on: HorizontalLayout {
+                    spacing: 8px;
+                    Input {
+                        horizontal-stretch: 1;
+                        text <=> root.custom-dns;
+                        placeholder: "9.9.9.9";
+                        accepted => { root.set-dns(root.custom-dns); }
+                    }
+                    Button {
+                        text: "APPLY";
+                        clicked => { root.set-dns(root.custom-dns); }
+                    }
+                }
                 Toggle { title: "Allow local network"; hint: "Printers, casting and file shares"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 HorizontalLayout {
                     spacing: 8px;

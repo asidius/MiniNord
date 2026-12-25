@@ -9,23 +9,64 @@ const BODY_H: i32 = 104;
 const POP_MS: u64 = 240;
 const TYPE_MS: u64 = 28;
 const HAPPY: &[u8] = include_bytes!("../assets/mascot.rgba");
-// Both drawn by tools/faces.py.
+// Cut from the drawings in assets/faces by tools/faces.py.
 const WORRIED: &[u8] = include_bytes!("../assets/mascot_worried.rgba");
 const SAD: &[u8] = include_bytes!("../assets/mascot_sad.rgba");
-/// Tears stay blue even on the grey face.
-const TEAR: [u8; 3] = [108, 190, 255];
 
 const BG: [u8; 3] = [11, 15, 26];
 const TEXT: [u8; 3] = [232, 238, 252];
 
-/// What she says, one entry per line.
-pub fn lines(mood: Mood) -> &'static [&'static str] {
+/// What she might say. Each saying is up to four lines of 18 letters.
+pub fn sayings(mood: Mood) -> &'static [&'static [&'static str]] {
     match mood {
-        Mood::Off => &["PSST... I'M", "EXPOSED OUT HERE.", "CONNECT ME?"],
-        Mood::Retry => &["CAN'T GET THROUGH.", "STILL TRYING..."],
-        Mood::NoNet => &["I'M IN, BUT", "NOTHING'S GETTING", "THROUGH..."],
-        Mood::Secured => &["ALL WRAPPED UP.", "NOBODY'S PEEKING!"],
+        Mood::Off => &[
+            &["PSST... I'M", "EXPOSED OUT HERE.", "CONNECT ME?"],
+            &["HEY! YOUR IP IS", "SHOWING. HOW", "EMBARRASSING!"],
+            &["I FEEL SO", "UNPROTECTED...", "CLICK ME!"],
+            &["UM... EVERYONE", "CAN SEE US.", "HIDE ME, PLEASE?"],
+            &["NO VPN? BOLD.", "VERY BOLD.", "I'M SWEATING."],
+            &["YOUR ISP IS", "TAKING NOTES.", "JUST SAYING..."],
+            &["DON'T LEAVE ME", "OUT IN THE COLD!", "CONNECT?"],
+            &["ONE LITTLE CLICK", "AND WE VANISH.", "PRETTY PLEASE?"],
+        ],
+        Mood::Retry => &[
+            &["CAN'T GET THROUGH.", "STILL TRYING..."],
+            &["KNOCK KNOCK...", "SERVER? HELLO?"],
+            &["THE SERVER IS", "IGNORING ME.", "RUDE!"],
+            &["HANG ON, I'M", "TRYING ANOTHER", "DOOR!"],
+            &["ALMOST... ALMOST..", "NOPE. AGAIN!"],
+            &["I WILL NOT", "GIVE UP! PROBABLY."],
+        ],
+        Mood::NoNet => &[
+            &["I'M IN, BUT", "NOTHING'S GETTING", "THROUGH..."],
+            &["THE TUBES ARE", "CLOGGED! SEND", "HELP..."],
+            &["HELLO, INTERNET?", "WHERE DID YOU GO?"],
+            &["CONNECTED TO...", "ABSOLUTELY", "NOTHING. WAAAH!"],
+            &["I SWEAR IT WAS", "HERE A SECOND", "AGO!"],
+            &["MY PACKETS WENT", "OUT AND NEVER", "CAME HOME..."],
+            &["IT'S NOT ME,", "IT'S THE SERVER.", "SNIFF..."],
+            &["TRY ANOTHER", "SERVER? I'LL STOP", "CRYING. MAYBE."],
+        ],
+        Mood::Secured => &[
+            &["ALL WRAPPED UP.", "NOBODY'S PEEKING!"],
+            &["NINJA MODE: ON.", "YOU NEVER SAW ME."],
+            &["SAFE AND SNUG!", "GO DO YOUR THING."],
+            &["POOF! WE'RE", "INVISIBLE NOW."],
+            &["YOUR SECRETS ARE", "SAFE WITH ME."],
+            &["ENCRYPTED AND", "ADORABLE. YOU'RE", "WELCOME!"],
+            &["I'VE GOT YOUR", "BACK. HAVE FUN!"],
+            &["TUNNEL SEALED.", "TEE HEE!"],
+        ],
         Mood::Busy | Mood::Checking => &[],
+    }
+}
+
+/// A saying picked by `seed`, never the same one as `last`.
+pub fn pick(mood: Mood, last: Option<usize>, seed: usize) -> usize {
+    let n = sayings(mood).len();
+    match last {
+        Some(l) if n > 1 => (l + 1 + seed % (n - 1)) % n,
+        _ => seed % n.max(1),
     }
 }
 
@@ -37,22 +78,28 @@ fn glyph(c: char) -> Option<[u8; 7]> {
         'C' => [14, 17, 16, 16, 16, 17, 14],
         'D' => [30, 17, 17, 17, 17, 17, 30],
         'E' => [31, 16, 16, 30, 16, 16, 31],
+        'F' => [31, 16, 16, 30, 16, 16, 16],
         'G' => [14, 17, 16, 23, 17, 17, 15],
         'H' => [17, 17, 17, 31, 17, 17, 17],
         'I' => [14, 4, 4, 4, 4, 4, 14],
+        'J' => [7, 2, 2, 2, 2, 18, 12],
         'K' => [17, 18, 20, 24, 20, 18, 17],
         'L' => [16, 16, 16, 16, 16, 16, 31],
         'M' => [17, 27, 21, 21, 17, 17, 17],
         'N' => [17, 25, 25, 21, 19, 19, 17],
         'O' => [14, 17, 17, 17, 17, 17, 14],
         'P' => [30, 17, 17, 30, 16, 16, 16],
+        'Q' => [14, 17, 17, 17, 21, 18, 13],
         'R' => [30, 17, 17, 30, 20, 18, 17],
         'S' => [15, 16, 16, 14, 1, 1, 30],
         'T' => [31, 4, 4, 4, 4, 4, 4],
         'U' => [17, 17, 17, 17, 17, 17, 14],
+        'V' => [17, 17, 17, 17, 17, 10, 4],
         'W' => [17, 17, 17, 21, 21, 27, 17],
         'X' => [17, 17, 10, 4, 10, 17, 17],
         'Y' => [17, 17, 10, 4, 4, 4, 4],
+        'Z' => [31, 1, 2, 4, 8, 16, 31],
+        ':' => [0, 12, 12, 0, 12, 12, 0],
         '.' => [0, 0, 0, 0, 0, 12, 12],
         ',' => [0, 0, 0, 0, 12, 4, 8],
         '!' => [4, 4, 4, 4, 4, 0, 4],
@@ -85,7 +132,7 @@ impl Canvas {
 
 /// Straight-alpha RGBA, `W` x `H`. `tail_x` points at the tray icon; `below`
 /// puts the bubble under it, for a taskbar at the top.
-pub fn render(mood: Mood, t: u64, tail_x: i32, below: bool) -> Vec<u8> {
+pub fn render(mood: Mood, saying: usize, t: u64, tail_x: i32, below: bool) -> Vec<u8> {
     let mut c = Canvas(vec![0; W * H * 4]);
     let accent = mood.colour();
     let (bx, by) = (8, if below { 20 } else { 8 });
@@ -112,16 +159,12 @@ pub fn render(mood: Mood, t: u64, tail_x: i32, below: bool) -> Vec<u8> {
     };
     for (i, p) in face.chunks_exact(4).enumerate() {
         if p[3] > 127 {
-            let mut rgb = [p[0], p[1], p[2]];
-            if mood == Mood::NoNet && rgb != TEAR {
-                rgb = [((p[0] as u32 * 3 + p[1] as u32 * 6 + p[2] as u32) / 10) as u8; 3];
-            }
-            c.rect(mx + (i % 80) as i32, my + (i / 80) as i32, 1, 1, rgb);
+            c.rect(mx + (i % 80) as i32, my + (i / 80) as i32, 1, 1, [p[0], p[1], p[2]]);
         }
     }
 
     // Words appear a letter at a time.
-    let text = lines(mood);
+    let text = sayings(mood).get(saying).copied().unwrap_or_default();
     let mut left = (t.saturating_sub(POP_MS) / TYPE_MS) as usize;
     let top = by + (BODY_H - (text.len() as i32 * 22 - 8)) / 2;
     for (n, line) in text.iter().enumerate() {
@@ -189,9 +232,22 @@ mod tests {
 
     #[test]
     fn every_saying_has_glyphs_and_fits() {
-        for line in ALL.into_iter().flat_map(|m| lines(m)) {
-            assert!(line.chars().all(|c| glyph(c).is_some()), "{line}");
-            assert!(108 + line.len() as i32 * 12 <= BODY_W - 6, "{line}");
+        for saying in ALL.into_iter().flat_map(|m| sayings(m)) {
+            assert!(saying.len() <= 4, "{saying:?}");
+            for line in *saying {
+                assert!(line.chars().all(|c| glyph(c).is_some()), "{line}");
+                assert!(line.len() <= 18, "{line}");
+            }
+        }
+    }
+
+    #[test]
+    fn never_says_the_same_thing_twice_running() {
+        for mood in ALL {
+            for seed in 0..50 {
+                assert_ne!(pick(mood, Some(2), seed), 2);
+                assert!(pick(mood, None, seed) < sayings(mood).len());
+            }
         }
     }
 
@@ -199,7 +255,7 @@ mod tests {
     #[test]
     fn renders() {
         for mood in ALL {
-            let data = render(mood, 5000, 290, false);
+            let data = render(mood, 0, 5000, 290, false);
             assert_eq!(data.len(), W * H * 4);
             if let Ok(dir) = std::env::var("BUBBLE_OUT") {
                 let file = std::fs::File::create(format!("{dir}/{mood:?}.png")).unwrap();

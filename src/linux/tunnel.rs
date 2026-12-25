@@ -139,7 +139,7 @@ impl Session {
     pub fn connect(server: &Server, private_key: &str, s: &Settings) -> Result<Session, String> {
         let endpoint: Ipv4Addr = server.station.parse().map_err(|_| "Server has no IPv4 address")?;
         let split = s.split_enabled && !s.split_apps.is_empty();
-        let rules = Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, split, dns: nord::dns_for(server, s.google_fix) };
+        let rules = Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, split, dns: nord::dns_for(s.custom_dns_on, &s.custom_dns) };
         // Block first, then bring the tunnel up.
         apply(rules)?;
         routes_down();

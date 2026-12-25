@@ -129,7 +129,7 @@ impl App {
         w.set_leak_protection(s.leak_protection);
         w.set_allow_lan(s.allow_lan);
         w.set_split_enabled(s.split_enabled);
-        w.set_google_fix(s.google_fix);
+        w.set_custom_dns_on(s.custom_dns_on);
         w.set_split_apps(model(s.split_apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
         w.set_country_open(self.open.is_some());
         w.set_list_title(self.open.as_ref().and_then(|(id, _)| self.countries.iter().find(|c| c.id == *id)).map(|c| c.name.clone()).unwrap_or_default().into());
@@ -347,8 +347,19 @@ impl App {
             "leak-protection" => self.change(true, |s| s.leak_protection = on),
             "allow-lan" => self.change(true, |s| s.allow_lan = on),
             "split" => self.change(false, |s| s.split_enabled = on),
-            "google-fix" => self.change(true, |s| s.google_fix = on),
+            "custom-dns" => self.change(true, |s| s.custom_dns_on = on),
             _ => {}
+        }
+    }
+
+    fn set_dns(&mut self, text: &str) {
+        if nord::parse_dns(text).is_none() {
+            self.message = "Enter one or two public DNS addresses, like 9.9.9.9".into();
+            self.refresh();
+        } else {
+            self.message.clear();
+            let text = text.trim().to_string();
+            self.change(true, |s| s.custom_dns = text);
         }
     }
 
@@ -383,7 +394,10 @@ impl App {
     fn show(&mut self) {
         if self.window.is_none() {
             match build_window() {
-                Ok(w) => self.window = Some(w),
+                Ok(w) => {
+                    w.set_custom_dns(self.settings.custom_dns.as_str().into());
+                    self.window = Some(w);
+                }
                 Err(e) => {
                     eprintln!("MiniNord: {e}");
                     return;
@@ -550,6 +564,7 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
         })
     });
     w.on_set_option(|name, on| with(|a| a.set_option(&name, on)));
+    w.on_set_dns(|text| with(|a| a.set_dns(&text)));
     // The file dialog runs its own message loop, so the app isn't borrowed here.
     w.on_browse_app(|| {
         if let Some(p) = platform::pick_exe() {

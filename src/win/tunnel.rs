@@ -278,7 +278,7 @@ impl Session {
         let under = underlay(0).ok_or("No network connection")?;
         let api = api()?;
         let guard = Guard::new(s)?;
-        let mut rules = firewall::Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, tunnel_luid: None, endpoint: Some(endpoint), dns: nord::dns_for(server, s.google_fix) };
+        let mut rules = firewall::Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, tunnel_luid: None, endpoint: Some(endpoint), dns: nord::dns_for(s.custom_dns_on, &s.custom_dns) };
         // Block first, then bring the tunnel up: nothing leaks in between.
         guard.engine().apply(&rules)?;
 

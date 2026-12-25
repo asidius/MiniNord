@@ -68,16 +68,18 @@ struct RawMeta {
 }
 
 const NORD_DNS: [Ipv4Addr; 2] = [Ipv4Addr::new(103, 86, 96, 100), Ipv4Addr::new(103, 86, 99, 100)];
-const QUAD9_DNS: [Ipv4Addr; 2] = [Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)];
 
-/// The resolver to use inside the tunnel. Nord's answers Google with an address
-/// of its own, which crawls on some servers.
-pub fn dns_for(server: &Server, google_fix: bool) -> [Ipv4Addr; 2] {
-    if google_fix && server.country_id == 153 {
-        QUAD9_DNS
-    } else {
-        NORD_DNS
-    }
+/// One or two public resolvers as typed, such as "9.9.9.9, 149.112.112.112".
+/// A private address can't be reached through the tunnel.
+pub fn parse_dns(text: &str) -> Option<[Ipv4Addr; 2]> {
+    let list: Vec<Ipv4Addr> = text.split([',', ';', ' ']).filter(|s| !s.is_empty()).map(|s| s.parse().ok()).collect::<Option<_>>()?;
+    let public = |a: &Ipv4Addr| !(a.is_private() || a.is_loopback() || a.is_link_local() || a.is_multicast() || a.is_broadcast() || a.octets()[0] == 0);
+    ((1..=2).contains(&list.len()) && list.iter().all(public)).then(|| [list[0], list[list.len() - 1]])
+}
+
+/// The resolvers to use inside the tunnel.
+pub fn dns_for(custom_on: bool, custom: &str) -> [Ipv4Addr; 2] {
+    custom_on.then(|| parse_dns(custom)).flatten().unwrap_or(NORD_DNS)
 }
 
 fn flatten(r: RawServer, country_id: u32) -> Option<Server> {
@@ -167,7 +169,9 @@ mod tests {
         let s = parse_servers(json, 0).unwrap();
         assert_eq!(s.len(), 1);
         assert_eq!((s[0].city.as_str(), s[0].country_id, s[0].load), ("Amsterdam", 153, 12));
-        assert_eq!(super::dns_for(&s[0], true), super::QUAD9_DNS);
-        assert_eq!(super::dns_for(&s[0], false), super::NORD_DNS);
+        let quad9 = std::net::Ipv4Addr::new(9, 9, 9, 9);
+        assert_eq!(super::dns_for(true, " 9.9.9.9 "), [quad9; 2]);
+        assert_eq!(super::dns_for(false, "9.9.9.9"), super::NORD_DNS);
+        assert!(["", "dns.google", "192.168.1.1", "1.1.1.1 8.8.8.8 9.9.9.9"].iter().all(|t| super::parse_dns(t).is_none()));
     }
 }
