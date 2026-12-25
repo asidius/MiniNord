@@ -4,7 +4,8 @@
 <a href="https://github.com/asidius/MiniNord/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
 <a href="#install-windows-1011">Windows</a> &nbsp;·&nbsp;
 <a href="#install-arch-cachyos-omarchy">Arch Linux</a> &nbsp;·&nbsp;
-<a href="#omarchy-theme">Omarchy theme</a>
+<a href="#omarchy-theme">Omarchy theme</a> &nbsp;·&nbsp;
+<a href="#talk-to-mini-local-ai">Talk to Mini</a>
 </p>
 
 Small NordVPN (NordLynx/WireGuard) client. Unofficial: not made or endorsed by Nord.
@@ -70,7 +71,7 @@ For Omarchy 4. Pick one. The top bar is the main difference.
 | VPN status, CPU/MEM/BAT meters | | yes |
 | Corner brackets: focused window, menu, notifications, volume | | yes |
 | Mascot in `fastfetch` | | yes |
-| [Talk to Mini](omarchy-theme/README.md#talk-to-mini): local AI chat, reactions, actions, desktop sprite | | yes |
+| [Talk to Mini](#talk-to-mini-local-ai): local AI chat, reactions, actions, desktop sprite | | yes |
 
 **Theme only**
 
@@ -91,6 +92,58 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 ```
 
 Run an install command again to update, or after Omarchy updates. The full version runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country, server name and VPN commands need the latest MiniNord app. Not yet tested on a real Omarchy desktop.
+
+## Talk to Mini (local AI)
+
+Mini can chat, react and run a few actions using a model on your own PC. Nothing is sent online. Needs Omarchy 4 and the **full** theme.
+
+![Mini chat, settings and sprite](omarchy-theme/chat.png)
+
+<sub>Test render with a stand-in model.</sub>
+
+### Set up
+1. Install the full theme:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
+   ```
+2. Open **Mini Settings** from the launcher and press **Set up Ollama**. It installs Ollama for your graphics card and downloads the model (about 3-4 GB).
+3. Press **Super+Alt+M**, or right-click her head in the bar.
+
+For the VPN commands, also update MiniNord to the latest release.
+
+### Set up by hand
+Instead of step 2, use the line for your graphics card:
+
+```sh
+sudo pacman -S ollama-rocm   # AMD
+sudo pacman -S ollama-cuda   # NVIDIA
+```
+
+Then:
+
+```sh
+sudo systemctl enable --now ollama
+ollama pull qwen3.5:4b
+```
+
+Press **Refresh** in Mini Settings. Any other model you pull shows up there too.
+
+### Settings
+| Setting | Choices |
+|---|---|
+| Look | Bar popup, or desktop sprite (corner, size, screen) |
+| Chat | on / off |
+| Reactions | VPN changes, low battery, Omarchy updates |
+| Actions (off by default) | `open <app>`, volume, mute, lock, VPN connect/disconnect |
+| Quiet in fullscreen | hides her and unloads the model |
+| Unload after | 1, 5 or 30 minutes idle |
+
+Only what you type can trigger an action, never the model. Windows cover the sprite unless **Stay above windows** is on.
+
+### If she doesn't answer
+- "Can't reach Ollama": run `systemctl status ollama`.
+- "Don't have that model": run `ollama pull qwen3.5:4b`, then press **Refresh**.
 
 ## Limits
 - Kill switch does not cover the time between boot and sign-in.
