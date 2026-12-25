@@ -8,7 +8,12 @@ const BODY_W: i32 = 340;
 const BODY_H: i32 = 104;
 const POP_MS: u64 = 240;
 const TYPE_MS: u64 = 28;
-const MASCOT: &[u8] = include_bytes!("../assets/mascot.rgba");
+const HAPPY: &[u8] = include_bytes!("../assets/mascot.rgba");
+// Both drawn by tools/faces.py.
+const WORRIED: &[u8] = include_bytes!("../assets/mascot_worried.rgba");
+const SAD: &[u8] = include_bytes!("../assets/mascot_sad.rgba");
+/// Tears stay blue even on the grey face.
+const TEAR: [u8; 3] = [108, 190, 255];
 
 const BG: [u8; 3] = [11, 15, 26];
 const TEXT: [u8; 3] = [232, 238, 252];
@@ -20,7 +25,7 @@ pub fn lines(mood: Mood) -> &'static [&'static str] {
         Mood::Retry => &["CAN'T GET THROUGH.", "STILL TRYING..."],
         Mood::NoNet => &["I'M IN, BUT", "NOTHING'S GETTING", "THROUGH..."],
         Mood::Secured => &["ALL WRAPPED UP.", "NOBODY'S PEEKING!"],
-        Mood::Busy => &[],
+        Mood::Busy | Mood::Checking => &[],
     }
 }
 
@@ -100,10 +105,15 @@ pub fn render(mood: Mood, t: u64, tail_x: i32, below: bool) -> Vec<u8> {
     let bob = [0, 0, 2, 2][(t / 260 % 4) as usize];
     let shake = if matches!(mood, Mood::Off | Mood::Retry) && t % 3000 > 2600 { [-2, 2][(t / 60 % 2) as usize] } else { 0 };
     let (mx, my) = (bx + 14 + shake, by + 11 + bob);
-    for (i, p) in MASCOT.chunks_exact(4).enumerate() {
+    let face = match mood {
+        Mood::Off | Mood::Retry => WORRIED,
+        Mood::NoNet => SAD,
+        _ => HAPPY,
+    };
+    for (i, p) in face.chunks_exact(4).enumerate() {
         if p[3] > 127 {
             let mut rgb = [p[0], p[1], p[2]];
-            if mood == Mood::NoNet {
+            if mood == Mood::NoNet && rgb != TEAR {
                 rgb = [((p[0] as u32 * 3 + p[1] as u32 * 6 + p[2] as u32) / 10) as u8; 3];
             }
             c.rect(mx + (i % 80) as i32, my + (i / 80) as i32, 1, 1, rgb);

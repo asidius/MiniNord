@@ -5,7 +5,7 @@ use base64::Engine as _;
 use std::{net::Ipv4Addr, ptr::null_mut, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use windows_sys::core::GUID;
 use windows_sys::Win32::NetworkManagement::IpHelper::*;
-use windows_sys::Win32::NetworkManagement::Ndis::NET_LUID_LH;
+use windows_sys::Win32::NetworkManagement::Ndis::{MediaConnectStateConnected, NET_LUID_LH};
 use windows_sys::Win32::Networking::WinSock::*;
 use windows_sys::Win32::System::LibraryLoader::*;
 
@@ -162,7 +162,31 @@ fn route(luid: u64, index: u32, dest: Ipv4Addr, bits: u8, gateway: [u8; 4]) -> M
     r
 }
 
+/// Every NordLynx tunnel uses the same address, and Nord's own app leaves it on
+/// its adapter. Ours then can't have it: handshakes work, traffic doesn't.
+fn free_tunnel_ip(own: u64) -> Result<(), String> {
+    unsafe {
+        let mut table: *mut MIB_UNICASTIPADDRESS_TABLE = null_mut();
+        check(GetUnicastIpAddressTable(AF_INET, &mut table), "Listing addresses")?;
+        let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        let mut result = Ok(());
+        for r in rows.iter().filter(|r| r.InterfaceLuid.Value != own && r.Address.Ipv4.sin_addr.S_un.S_addr.to_ne_bytes() == TUNNEL_IP.octets()) {
+            let mut iface: MIB_IF_ROW2 = std::mem::zeroed();
+            iface.InterfaceLuid = r.InterfaceLuid;
+            // Never pull it from under a live connection.
+            if GetIfEntry2(&mut iface) == 0 && iface.MediaConnectState == MediaConnectStateConnected {
+                result = Err("Disconnect the NordVPN app first: it's using the VPN address".into());
+            } else {
+                result = result.and(check(DeleteUnicastIpAddressEntry(r), "Freeing the VPN address"));
+            }
+        }
+        FreeMibTable(table.cast());
+        result
+    }
+}
+
 fn configure_interface(luid: NET_LUID_LH, resolvers: [Ipv4Addr; 2]) -> Result<(), String> {
+    free_tunnel_ip(unsafe { luid.Value })?;
     unsafe {
         let mut a: MIB_UNICASTIPADDRESS_ROW = std::mem::zeroed();
         InitializeUnicastIpAddressEntry(&mut a);
@@ -174,6 +198,7 @@ fn configure_interface(luid: NET_LUID_LH, resolvers: [Ipv4Addr; 2]) -> Result<()
         if code != ALREADY_EXISTS {
             check(code, "Setting the tunnel address")?;
         }
+        check(GetUnicastIpAddressEntry(&mut a), "The VPN adapter didn't get its address")?;
 
         let mut i: MIB_IPINTERFACE_ROW = std::mem::zeroed();
         InitializeIpInterfaceEntry(&mut i);

@@ -103,13 +103,15 @@ impl App {
             Status::Connecting(_) if self.retrying => Mood::Retry,
             Status::Connecting(_) => Mood::Busy,
             Status::Connected(_) => match self.online {
-                None => Mood::Busy,
+                None => Mood::Checking,
                 Some(true) => Mood::Secured,
                 Some(false) => Mood::NoNet,
             },
         };
         let note = if mood == Mood::NoNet { " (no internet)" } else { "" };
         self.tray.set(mood, state != 0, &format!("MiniNord: {title}{note}"));
+        // The window mustn't claim all is well when nothing gets through.
+        let (state, title) = if mood == Mood::NoNet { (1, "No internet".to_string()) } else { (state, title) };
         let Some(w) = &self.window else { return };
         w.set_state(state);
         w.set_status_title(title.into());
@@ -418,17 +420,30 @@ impl App {
     }
 }
 
-/// True if a secure page loads. A real TLS exchange, so it also catches
-/// connections that pass pings and lookups but stall on anything bigger.
-fn internet_works() -> bool {
-    ["https://www.cloudflare.com/cdn-cgi/trace", "https://api.nordvpn.com/v1/helpers/ips/insights"].iter().any(|url| {
-        let Ok(agent) = nord::agent() else { return false };
-        match agent.get(url).timeout(Duration::from_secs(8)).call() {
-            Ok(r) => r.into_string().is_ok(),
-            // Any answer at all means traffic gets through.
-            Err(e) => matches!(e, ureq::Error::Status(..)),
+/// True if a secure page loads within `limit`. A real TLS exchange, so it also
+/// catches connections that pass pings and lookups but stall on anything bigger.
+/// Timed here because a stuck name lookup ignores the request's own timeout.
+fn internet_works(limit: Duration) -> bool {
+    let (tx, rx) = channel();
+    for url in ["https://www.cloudflare.com/cdn-cgi/trace", "https://api.nordvpn.com/v1/helpers/ips/insights"] {
+        let tx = tx.clone();
+        std::thread::spawn(move || {
+            let ok = nord::agent().is_ok_and(|agent| match agent.get(url).timeout(limit).call() {
+                Ok(r) => r.into_string().is_ok(),
+                // Any answer at all means traffic gets through.
+                Err(e) => matches!(e, ureq::Error::Status(..)),
+            });
+            let _ = tx.send(ok);
+        });
+    }
+    drop(tx);
+    let deadline = Instant::now() + limit;
+    while let Ok(ok) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        if ok {
+            return true;
         }
-    })
+    }
+    false
 }
 
 /// Which layer is failing, so a screenshot says where to look.
@@ -444,37 +459,39 @@ fn diagnose() -> &'static str {
     }
 }
 
-/// Check the connection now and then until it changes. Two misses in a row
-/// before saying it's down.
+/// Check the connection now and then until it changes. Two misses in a row,
+/// about ten seconds, before saying it's down.
 fn watch_internet(id: u64) {
+    let current = move || CHECK.load(Ordering::SeqCst) == id;
     std::thread::spawn(move || {
         let mut misses = 0;
-        loop {
-            let ok = cfg!(feature = "demo") || internet_works();
-            if CHECK.load(Ordering::SeqCst) != id {
-                return;
-            }
+        while current() {
+            let ok = cfg!(feature = "demo") || internet_works(Duration::from_secs(4));
             misses = if ok { 0 } else { misses + 1 };
-            if ok || misses >= 2 {
-                let fault = (!ok).then(diagnose);
+            if ok || misses == 2 {
                 later(move |a| {
-                    if CHECK.load(Ordering::SeqCst) == id && a.online != Some(ok) {
+                    if current() {
                         a.online = Some(ok);
-                        match fault {
-                            Some(f) => a.message = f.into(),
-                            None if a.message.starts_with("No internet:") => a.message.clear(),
-                            None => {}
+                        if ok && a.message.starts_with("No internet:") {
+                            a.message.clear();
                         }
                         a.refresh();
                     }
                 });
             }
-            let next = Instant::now() + Duration::from_secs(if ok { 30 } else { 3 });
-            while Instant::now() < next {
-                std::thread::sleep(Duration::from_millis(500));
-                if CHECK.load(Ordering::SeqCst) != id {
-                    return;
-                }
+            if misses == 2 {
+                // Slower to work out than to notice, so it follows.
+                let fault = diagnose();
+                later(move |a| {
+                    if current() && a.online == Some(false) {
+                        a.message = fault.into();
+                        a.refresh();
+                    }
+                });
+            }
+            let next = Instant::now() + Duration::from_secs(if ok { 15 } else { 1 });
+            while current() && Instant::now() < next {
+                std::thread::sleep(Duration::from_millis(250));
             }
         }
     });

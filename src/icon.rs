@@ -10,8 +10,10 @@ pub enum Mood {
     Off,
     /// The connection failed or dropped and is being retried.
     Retry,
-    /// Connecting, or checking the internet: nothing to say yet.
+    /// Connecting: nothing to say yet.
     Busy,
+    /// Connected, internet not confirmed yet.
+    Checking,
     /// Connected, but nothing gets through.
     NoNet,
     Secured,
@@ -21,7 +23,7 @@ impl Mood {
     pub fn colour(self) -> [u8; 3] {
         match self {
             Mood::Off | Mood::Retry | Mood::Busy => RED,
-            Mood::NoNet => GREY,
+            Mood::NoNet | Mood::Checking => GREY,
             Mood::Secured => BLUE,
         }
     }

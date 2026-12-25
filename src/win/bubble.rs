@@ -11,8 +11,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 const TIMER: usize = 1;
 const FRAME_MS: u32 = 60;
-/// How long the good-news and no-internet bubbles stay.
-const LINGER_MS: u64 = 6000;
+/// How long the good-news bubble stays. Bad news stays until it changes.
+const LINGER_MS: u64 = 8000;
 
 struct State {
     mood: Mood,
@@ -42,7 +42,7 @@ pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
     let hwnd = window();
     unsafe {
         ShowWindow(hwnd, SW_HIDE);
-        if mood == Mood::Busy {
+        if matches!(mood, Mood::Busy | Mood::Checking) {
             KillTimer(hwnd, TIMER);
         } else {
             SetTimer(hwnd, TIMER, FRAME_MS, None);
@@ -142,8 +142,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
         WM_TIMER => {
             if let Some((mood, since, owner, _)) = current() {
-                let persists = matches!(mood, Mood::Off | Mood::Retry);
-                let delay = if persists { 1500 } else { 300 };
+                let persists = mood != Mood::Secured;
+                let delay = if matches!(mood, Mood::Off | Mood::Retry) { 1500 } else { 300 };
                 let age = since.elapsed().as_millis() as u64;
                 if age >= delay {
                     if !persists && age - delay > LINGER_MS {
