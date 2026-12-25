@@ -1,12 +1,11 @@
 //! WireGuard, routing, nftables kill switch and cgroup split tunnelling.
-use crate::{config::Settings, nord::Server};
+use crate::{config::Settings, nord::{self, Server}};
 use base64::Engine as _;
 use std::{io::Write, net::Ipv4Addr, process::{Command, Stdio}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 const DEV: &str = "mininord";
 const MARK: &str = "51820"; // also the routing table number
 const TUNNEL_IP: &str = "10.5.0.2";
-const DNS: [&str; 2] = ["103.86.96.100", "103.86.99.100"];
 const CGROUP: &str = "/sys/fs/cgroup/mininord-split";
 const LAN: &str = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255";
 
@@ -33,6 +32,7 @@ struct Rules {
     leak_protection: bool,
     allow_lan: bool,
     split: bool,
+    dns: [Ipv4Addr; 2],
 }
 
 /// The whole table is replaced in one transaction, so there is never a gap.
@@ -56,7 +56,7 @@ fn ruleset(r: Rules) -> String {
     }
     // Excluded apps: mark their sockets, and remember it for the replies.
     let mark = if r.split { format!("socket cgroupv2 level 1 \"mininord-split\" meta mark set {MARK} ct mark set {MARK}\n") } else { String::new() };
-    let dns = if r.leak_protection { format!("meta mark != {MARK} ip daddr != 127.0.0.0/8 meta l4proto {{ tcp, udp }} th dport 53 dnat ip to {}\n", DNS[0]) } else { String::new() };
+    let dns = if r.leak_protection { format!("meta mark != {MARK} ip daddr != 127.0.0.0/8 meta l4proto {{ tcp, udp }} th dport 53 dnat ip to {}\n", r.dns[0]) } else { String::new() };
     format!(
         "table inet mininord\ndelete table inet mininord\ntable inet mininord {{
 chain split {{ type route hook output priority mangle; policy accept;\n{mark}}}
@@ -139,7 +139,7 @@ impl Session {
     pub fn connect(server: &Server, private_key: &str, s: &Settings) -> Result<Session, String> {
         let endpoint: Ipv4Addr = server.station.parse().map_err(|_| "Server has no IPv4 address")?;
         let split = s.split_enabled && !s.split_apps.is_empty();
-        let rules = Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, split };
+        let rules = Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, split, dns: nord::dns_for(server, s.google_fix) };
         // Block first, then bring the tunnel up.
         apply(rules)?;
         routes_down();
@@ -157,9 +157,10 @@ impl Session {
         // systemd-resolved pins queries to a link, so tell it to use this one.
         // Without resolved, the nftables redirect covers DNS.
         if s.leak_protection {
-            let _ = run("resolvectl", &["dns", DEV, DNS[0], DNS[1]]);
+            let _ = run("resolvectl", &["dns", DEV, &rules.dns[0].to_string(), &rules.dns[1].to_string()]);
             let _ = run("resolvectl", &["domain", DEV, "~."]);
             let _ = run("resolvectl", &["default-route", DEV, "yes"]);
+            let _ = run("resolvectl", &["flush-caches"]);
         }
         let deadline = Instant::now() + Duration::from_secs(10);
         while session.handshake_age().is_none() {
@@ -216,8 +217,8 @@ mod tests {
 
     #[test]
     fn rules_block_only_when_asked() {
-        let all = ruleset(Rules { kill_switch: true, leak_protection: true, allow_lan: true, split: true });
-        let off = ruleset(Rules { kill_switch: false, leak_protection: false, allow_lan: false, split: false });
+        let all = ruleset(Rules { kill_switch: true, leak_protection: true, allow_lan: true, split: true, dns: [Ipv4Addr::new(9, 9, 9, 9); 2] });
+        let off = ruleset(Rules { kill_switch: false, leak_protection: false, allow_lan: false, split: false, dns: [Ipv4Addr::new(9, 9, 9, 9); 2] });
         assert!(all.contains("\ndrop\n") && all.contains("dnat ip to") && all.contains("cgroupv2"));
         assert!(!off.contains("drop\n") && !off.contains("dnat"));
         if let Ok(dir) = std::env::var("MININORD_DUMP") {

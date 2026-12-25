@@ -345,13 +345,7 @@ impl App {
             "leak-protection" => self.change(true, |s| s.leak_protection = on),
             "allow-lan" => self.change(true, |s| s.allow_lan = on),
             "split" => self.change(false, |s| s.split_enabled = on),
-            "google-fix" => {
-                self.change(false, |s| s.google_fix = on);
-                // Search now rather than at the next connect.
-                if on && self.status != Status::Off {
-                    self.connect(None);
-                }
-            }
+            "google-fix" => self.change(true, |s| s.google_fix = on),
             _ => {}
         }
     }
@@ -437,6 +431,19 @@ fn internet_works() -> bool {
     })
 }
 
+/// Which layer is failing, so a screenshot says where to look.
+fn diagnose() -> &'static str {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let names = "www.cloudflare.com:443".to_socket_addrs().is_ok();
+    let link = TcpStream::connect_timeout(&([1, 1, 1, 1], 443).into(), Duration::from_secs(5)).is_ok();
+    match (names, link) {
+        (false, true) => "No internet: name lookups (DNS) are failing",
+        (false, false) => "No internet: nothing gets through the tunnel",
+        (true, false) => "No internet: names resolve, connections fail",
+        (true, true) => "No internet: connections open, pages don't load",
+    }
+}
+
 /// Check the connection now and then until it changes. Two misses in a row
 /// before saying it's down.
 fn watch_internet(id: u64) {
@@ -449,9 +456,15 @@ fn watch_internet(id: u64) {
             }
             misses = if ok { 0 } else { misses + 1 };
             if ok || misses >= 2 {
+                let fault = (!ok).then(diagnose);
                 later(move |a| {
                     if CHECK.load(Ordering::SeqCst) == id && a.online != Some(ok) {
                         a.online = Some(ok);
+                        match fault {
+                            Some(f) => a.message = f.into(),
+                            None if a.message.starts_with("No internet:") => a.message.clear(),
+                            None => {}
+                        }
                         a.refresh();
                     }
                 });

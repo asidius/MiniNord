@@ -1,4 +1,5 @@
 //! NordVPN web API. Unofficial use of the endpoints Nord's own apps call.
+use std::net::Ipv4Addr;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
@@ -64,6 +65,19 @@ struct RawTech {
 struct RawMeta {
     name: String,
     value: String,
+}
+
+const NORD_DNS: [Ipv4Addr; 2] = [Ipv4Addr::new(103, 86, 96, 100), Ipv4Addr::new(103, 86, 99, 100)];
+const QUAD9_DNS: [Ipv4Addr; 2] = [Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)];
+
+/// The resolver to use inside the tunnel. Nord's answers Google with an address
+/// of its own, which crawls on some servers.
+pub fn dns_for(server: &Server, google_fix: bool) -> [Ipv4Addr; 2] {
+    if google_fix && server.country_id == 153 {
+        QUAD9_DNS
+    } else {
+        NORD_DNS
+    }
 }
 
 fn flatten(r: RawServer, country_id: u32) -> Option<Server> {
@@ -153,5 +167,7 @@ mod tests {
         let s = parse_servers(json, 0).unwrap();
         assert_eq!(s.len(), 1);
         assert_eq!((s[0].city.as_str(), s[0].country_id, s[0].load), ("Amsterdam", 153, 12));
+        assert_eq!(super::dns_for(&s[0], true), super::QUAD9_DNS);
+        assert_eq!(super::dns_for(&s[0], false), super::NORD_DNS);
     }
 }

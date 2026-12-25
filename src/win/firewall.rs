@@ -13,7 +13,6 @@ pub const BASE: GUID = GUID::from_u128(0x6d1c2a40_8f0b_4c53_9d51_3b6a7e2f0001);
 pub const DNS: GUID = GUID::from_u128(0x6d1c2a40_8f0b_4c53_9d51_3b6a7e2f0002);
 const FILTER_KEY: u128 = 0x6d1c2a40_8f0b_4c53_9d51_3b6a7e2f1000;
 const MAX_FILTERS: u128 = 160;
-const NORD_DNS: [Ipv4Addr; 2] = [Ipv4Addr::new(103, 86, 96, 100), Ipv4Addr::new(103, 86, 99, 100)];
 const LAN4: [(Ipv4Addr, u8); 6] = [
     (Ipv4Addr::new(10, 0, 0, 0), 8),
     (Ipv4Addr::new(172, 16, 0, 0), 12),
@@ -31,6 +30,8 @@ pub struct Rules {
     pub allow_lan: bool,
     pub tunnel_luid: Option<u64>,
     pub endpoint: Option<Ipv4Addr>,
+    /// The only resolvers leak protection lets through.
+    pub dns: [Ipv4Addr; 2],
 }
 
 enum Cond {
@@ -113,7 +114,7 @@ fn specs(r: &Rules) -> Vec<Spec> {
             add(l, DNS, 12, true, vec![Cond::Loopback]);
         }
         if let Some(luid) = r.tunnel_luid {
-            for ip in NORD_DNS {
+            for ip in r.dns {
                 add(OUT4, DNS, 11, true, vec![Cond::Interface(luid), Cond::Remote4(ip, 32), Cond::RemotePort(53)]);
             }
         }

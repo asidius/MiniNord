@@ -1,6 +1,6 @@
 //! One VPN session: WireGuardNT adapter, addresses, routes, firewall, split.
-use super::{check, extract, firewall, last_error, split::Split, wide};
-use crate::{config::Settings, nord::Server};
+use super::{check, extract, firewall, system::flush_dns, last_error, split::Split, wide};
+use crate::{config::Settings, nord::{self, Server}};
 use base64::Engine as _;
 use std::{net::Ipv4Addr, ptr::null_mut, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use windows_sys::core::GUID;
@@ -162,7 +162,7 @@ fn route(luid: u64, index: u32, dest: Ipv4Addr, bits: u8, gateway: [u8; 4]) -> M
     r
 }
 
-fn configure_interface(luid: NET_LUID_LH) -> Result<(), String> {
+fn configure_interface(luid: NET_LUID_LH, resolvers: [Ipv4Addr; 2]) -> Result<(), String> {
     unsafe {
         let mut a: MIB_UNICASTIPADDRESS_ROW = std::mem::zeroed();
         InitializeUnicastIpAddressEntry(&mut a);
@@ -188,7 +188,7 @@ fn configure_interface(luid: NET_LUID_LH) -> Result<(), String> {
 
         let mut guid: GUID = std::mem::zeroed();
         check(ConvertInterfaceLuidToGuid(&luid, &mut guid), "Finding the tunnel interface")?;
-        let mut servers = wide("103.86.96.100,103.86.99.100");
+        let mut servers = wide(&format!("{},{}", resolvers[0], resolvers[1]));
         let mut dns: DNS_INTERFACE_SETTINGS = std::mem::zeroed();
         dns.Version = DNS_INTERFACE_SETTINGS_VERSION1;
         dns.Flags = DNS_SETTING_NAMESERVER as u64;
@@ -253,7 +253,7 @@ impl Session {
         let under = underlay(0).ok_or("No network connection")?;
         let api = api()?;
         let guard = Guard::new(s)?;
-        let mut rules = firewall::Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, tunnel_luid: None, endpoint: Some(endpoint) };
+        let mut rules = firewall::Rules { kill_switch: s.kill_switch, leak_protection: s.leak_protection, allow_lan: s.allow_lan, tunnel_luid: None, endpoint: Some(endpoint), dns: nord::dns_for(server, s.google_fix) };
         // Block first, then bring the tunnel up: nothing leaks in between.
         guard.engine().apply(&rules)?;
 
@@ -284,7 +284,7 @@ impl Session {
         if unsafe { (session.api.set_state)(adapter, 1) } == 0 {
             return Err(last_error("Starting WireGuard"));
         }
-        configure_interface(luid)?;
+        configure_interface(luid, rules.dns)?;
         // Two halves of the internet beat the default route without replacing it.
         for dest in [Ipv4Addr::new(0, 0, 0, 0), Ipv4Addr::new(128, 0, 0, 0)] {
             let r = route(luid_value, 0, dest, 1, [0; 4]);
@@ -296,6 +296,8 @@ impl Session {
         rules.tunnel_luid = Some(luid_value);
         session.rules = rules;
         session.guard.engine().apply(&rules)?;
+        // Answers from the old resolver must not outlive it.
+        flush_dns();
 
         let deadline = Instant::now() + Duration::from_secs(10);
         while session.handshake_age().is_none() {

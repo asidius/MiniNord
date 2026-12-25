@@ -32,6 +32,11 @@ pub fn unprotect(d: &[u8]) -> Option<Vec<u8>> {
     crypt(d, false)
 }
 
+pub fn flush_dns() {
+    let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\ipconfig.exe");
+    let _ = std::process::Command::new(exe).arg("/flushdns").stdout(std::process::Stdio::null()).creation_flags(CREATE_NO_WINDOW).status();
+}
+
 fn schtasks(args: &[&str]) -> bool {
     let exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\schtasks.exe");
     std::process::Command::new(exe).args(args).creation_flags(CREATE_NO_WINDOW).status().map(|s| s.success()).unwrap_or(false)
