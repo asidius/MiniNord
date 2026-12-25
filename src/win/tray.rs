@@ -1,5 +1,6 @@
 //! Notification area icon with a right-click menu.
-use super::wide;
+use super::{bubble, wide};
+use crate::icon::Mood;
 use std::{cell::RefCell, ptr::null_mut};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
@@ -16,11 +17,15 @@ pub enum TrayEvent {
     Open,
     Toggle,
     Quit,
+    /// Connect from the speech bubble.
+    Connect,
+    /// Windows is shutting down or signing out. Handled before returning.
+    Shutdown,
 }
 
 struct State {
-    icons: [HICON; 2],
-    connected: bool,
+    icons: [HICON; 3],
+    mood: Mood,
     busy: bool,
     tip: String,
     taskbar_created: u32,
@@ -28,9 +33,15 @@ struct State {
 }
 thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
 
-fn make_icon(size: u32, connected: bool) -> HICON {
+const LOOKS: [Mood; 3] = [Mood::Off, Mood::NoNet, Mood::Secured];
+
+fn make_icons(size: u32) -> [HICON; 3] {
+    LOOKS.map(|m| make_icon(size, m))
+}
+
+fn make_icon(size: u32, mood: Mood) -> HICON {
     // A user's own tray-on.ico / tray-off.ico in the settings folder wins.
-    let custom = crate::config::dir().join(if connected { "tray-on.ico" } else { "tray-off.ico" });
+    let custom = crate::config::dir().join(if mood == Mood::Secured { "tray-on.ico" } else { "tray-off.ico" });
     if custom.exists() {
         let p = wide(&custom.to_string_lossy());
         let h = unsafe { LoadImageW(null_mut(), p.as_ptr(), IMAGE_ICON, size as i32, size as i32, LR_LOADFROMFILE) };
@@ -39,7 +50,7 @@ fn make_icon(size: u32, connected: bool) -> HICON {
         }
     }
     let logo = std::fs::read(crate::config::dir().join("tray-logo.png")).ok();
-    let mut bgra = logo.and_then(|d| crate::icon::from_png(&d, size, connected)).unwrap_or_else(|| crate::icon::rgba(size, connected));
+    let mut bgra = logo.and_then(|d| crate::icon::from_png(&d, size, mood)).unwrap_or_else(|| crate::icon::rgba(size, mood));
     for p in bgra.chunks_exact_mut(4) {
         p.swap(0, 2);
     }
@@ -77,7 +88,7 @@ fn data(hwnd: HWND, s: &State) -> NOTIFYICONDATAW {
     d.uID = 1;
     d.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     d.uCallbackMessage = WM_TRAY;
-    d.hIcon = s.icons[s.connected as usize];
+    d.hIcon = s.icons[LOOKS.iter().position(|m| m.colour() == s.mood.colour()).unwrap_or(0)];
     for (dst, c) in d.szTip.iter_mut().zip(s.tip.encode_utf16().take(127)) {
         *dst = c;
     }
@@ -104,8 +115,28 @@ unsafe fn menu(hwnd: HWND, busy: bool) -> Option<TrayEvent> {
     }
 }
 
+fn emit(event: TrayEvent) {
+    STATE.with(|s| {
+        if let Some(s) = s.borrow().as_ref() {
+            (s.handler)(event)
+        }
+    });
+}
+
+fn bubble_clicked(_: HWND) {
+    emit(TrayEvent::Connect);
+}
+
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let mut event = None;
+    if msg == WM_ENDSESSION {
+        // Without this the VPN is killed mid-flight, and Fast Startup carries
+        // its leftovers into the next boot.
+        if w != 0 {
+            emit(TrayEvent::Shutdown);
+        }
+        return 0;
+    }
     if msg == WM_SHOW || (msg == WM_TRAY && l as u32 == WM_LBUTTONUP) {
         event = Some(TrayEvent::Open);
     } else if msg == WM_TRAY && l as u32 == WM_RBUTTONUP {
@@ -122,11 +153,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         });
     }
     if let Some(e) = event {
-        STATE.with(|s| {
-            if let Some(s) = s.borrow().as_ref() {
-                (s.handler)(e)
-            }
-        });
+        emit(e);
         return 0;
     }
     DefWindowProcW(hwnd, msg, w, l)
@@ -148,13 +175,15 @@ impl Tray {
             let size = GetSystemMetrics(SM_CXSMICON).max(16) as u32;
             let tb = wide("TaskbarCreated");
             let state = State {
-                icons: [make_icon(size, false), make_icon(size, true)],
-                connected: false,
+                icons: make_icons(size),
+                mood: Mood::Busy,
                 busy: false,
                 tip: "MiniNord: not connected".into(),
                 taskbar_created: RegisterWindowMessageW(tb.as_ptr()),
                 handler: Box::new(handler),
             };
+            // Started elevated, Explorer's "I restarted" must be let through.
+            ChangeWindowMessageFilterEx(hwnd, state.taskbar_created, MSGFLT_ALLOW, null_mut());
             Shell_NotifyIconW(NIM_ADD, &data(hwnd, &state));
             STATE.with(|s| *s.borrow_mut() = Some(state));
             Tray(hwnd)
@@ -166,7 +195,7 @@ impl Tray {
         STATE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
                 let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32;
-                let old = std::mem::replace(&mut s.icons, [make_icon(size, false), make_icon(size, true)]);
+                let old = std::mem::replace(&mut s.icons, make_icons(size));
                 unsafe {
                     Shell_NotifyIconW(NIM_MODIFY, &data(self.0, s));
                     for i in old { DestroyIcon(i); }
@@ -175,15 +204,16 @@ impl Tray {
         });
     }
 
-    pub fn set(&self, connected: bool, busy: bool, tip: &str) {
+    pub fn set(&self, mood: Mood, busy: bool, tip: &str) {
         STATE.with(|s| {
             if let Some(s) = s.borrow_mut().as_mut() {
-                s.connected = connected;
+                s.mood = mood;
                 s.busy = busy;
                 s.tip = tip.into();
                 unsafe { Shell_NotifyIconW(NIM_MODIFY, &data(self.0, s)) };
             }
         });
+        bubble::set(self.0, mood, bubble_clicked);
     }
 }
 

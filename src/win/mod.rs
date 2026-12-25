@@ -2,7 +2,8 @@
 pub mod firewall;
 pub mod split;
 pub mod system;
-pub mod tray;
+pub mod bubble;
+mod tray;
 pub mod tunnel;
 
 pub use system::{acquire_single_instance, pick_exe, pick_logo, protect, running_apps, set_auto_start, unprotect};

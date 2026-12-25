@@ -2,6 +2,8 @@
 #![cfg_attr(feature = "demo", allow(dead_code, unused_imports))]
 
 mod app;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod bubble;
 mod config;
 #[cfg(feature = "demo")]
 mod demo;

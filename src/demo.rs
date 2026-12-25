@@ -5,17 +5,20 @@ use crate::{config::Settings, nord::Server};
 pub use crate::engine::run as run_engine;
 
 #[derive(Clone, Copy)]
+#[allow(dead_code)] // some only happen on Windows
 pub enum TrayEvent {
     Open,
     Toggle,
     Quit,
+    Connect,
+    Shutdown,
 }
 pub struct Tray;
 impl Tray {
     pub fn new(_: impl Fn(TrayEvent) + 'static) -> Tray {
         Tray
     }
-    pub fn set(&self, _: bool, _: bool, _: &str) {}
+    pub fn set(&self, _: crate::icon::Mood, _: bool, _: &str) {}
     pub fn reload_icons(&self) {}
 }
 pub struct Session {

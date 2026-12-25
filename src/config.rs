@@ -33,6 +33,8 @@ pub struct Settings {
     pub allow_lan: bool,
     pub split_enabled: bool,
     pub split_apps: Vec<String>,
+    /// Pick the server where YouTube loads fastest.
+    pub google_fix: bool,
     /// Last server that worked. Lets a reconnect happen without the API.
     pub last_server: Option<Server>,
 }
@@ -47,6 +49,7 @@ impl Default for Settings {
             leak_protection: true,
             allow_lan: true,
             split_enabled: false,
+            google_fix: false,
             split_apps: Vec::new(),
             last_server: None,
         }

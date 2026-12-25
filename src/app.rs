@@ -1,8 +1,11 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{config::{self, Settings, Target}, engine::{Command, Status}, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
+use crate::{config::{self, Settings, Target}, engine::{Command, Status}, icon::Mood, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::{cell::RefCell, rc::Rc, sync::mpsc::{channel, Sender}};
+use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{channel, Sender}}, time::{Duration, Instant}};
+
+/// Bumped to stop the internet check belonging to an old connection.
+static CHECK: AtomicU64 = AtomicU64::new(0);
 
 slint::include_modules!();
 
@@ -21,6 +24,9 @@ struct App {
     busy: bool,
     release: Option<update::Release>,
     update_note: String,
+    /// Whether traffic gets through the current connection; None until checked.
+    online: Option<bool>,
+    retrying: bool,
 }
 
 thread_local!(static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) });
@@ -91,7 +97,19 @@ impl App {
             Status::Connected(s) => (2, "Connected".to_string(), format!("{} · {}", s.name, s.city)),
             Status::Waiting { reason, blocked } => (1, if *blocked { "Internet blocked" } else { "Reconnecting" }.to_string(), reason.clone()),
         };
-        self.tray.set(state == 2, state != 0, &format!("MiniNord: {title}"));
+        let mood = match &self.status {
+            Status::Off => Mood::Off,
+            Status::Waiting { .. } => Mood::Retry,
+            Status::Connecting(_) if self.retrying => Mood::Retry,
+            Status::Connecting(_) => Mood::Busy,
+            Status::Connected(_) => match self.online {
+                None => Mood::Busy,
+                Some(true) => Mood::Secured,
+                Some(false) => Mood::NoNet,
+            },
+        };
+        let note = if mood == Mood::NoNet { " (no internet)" } else { "" };
+        self.tray.set(mood, state != 0, &format!("MiniNord: {title}{note}"));
         let Some(w) = &self.window else { return };
         w.set_state(state);
         w.set_status_title(title.into());
@@ -109,6 +127,7 @@ impl App {
         w.set_leak_protection(s.leak_protection);
         w.set_allow_lan(s.allow_lan);
         w.set_split_enabled(s.split_enabled);
+        w.set_google_fix(s.google_fix);
         w.set_split_apps(model(s.split_apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
         w.set_country_open(self.open.is_some());
         w.set_list_title(self.open.as_ref().and_then(|(id, _)| self.countries.iter().find(|c| c.id == *id)).map(|c| c.name.clone()).unwrap_or_default().into());
@@ -244,7 +263,7 @@ impl App {
     fn set_logo(&mut self, path: &str) {
         let target = config::dir().join(if path.to_lowercase().ends_with(".ico") { "tray-on.ico" } else { "tray-logo.png" });
         let _ = std::fs::create_dir_all(config::dir());
-        let usable = std::fs::read(path).ok().filter(|d| path.to_lowercase().ends_with(".ico") || crate::icon::from_png(d, 16, true).is_some());
+        let usable = std::fs::read(path).ok().filter(|d| path.to_lowercase().ends_with(".ico") || crate::icon::from_png(d, 16, Mood::Secured).is_some());
         match usable {
             Some(data) => {
                 self.reset_logo();
@@ -326,6 +345,13 @@ impl App {
             "leak-protection" => self.change(true, |s| s.leak_protection = on),
             "allow-lan" => self.change(true, |s| s.allow_lan = on),
             "split" => self.change(false, |s| s.split_enabled = on),
+            "google-fix" => {
+                self.change(false, |s| s.google_fix = on);
+                // Search now rather than at the next connect.
+                if on && self.status != Status::Off {
+                    self.connect(None);
+                }
+            }
             _ => {}
         }
     }
@@ -342,6 +368,18 @@ impl App {
             config::save(&self.settings);
         }
         self.message = warning.unwrap_or_default();
+        match &status {
+            Status::Waiting { .. } => self.retrying = true,
+            Status::Connected(_) | Status::Off => self.retrying = false,
+            Status::Connecting(_) => {}
+        }
+        if status != self.status {
+            self.online = None;
+            let id = CHECK.fetch_add(1, Ordering::SeqCst) + 1;
+            if matches!(status, Status::Connected(_)) {
+                watch_internet(id);
+            }
+        }
         self.status = status;
         self.refresh();
     }
@@ -363,6 +401,20 @@ impl App {
         }
     }
 
+    /// Windows is going down: disconnect properly before we're killed.
+    #[cfg(windows)]
+    fn shutdown(&mut self) {
+        let _ = self.engine.send(Command::Quit);
+        if let Some(worker) = self.worker.take() {
+            // Windows only waits about five seconds.
+            let deadline = Instant::now() + Duration::from_secs(4);
+            while !worker.is_finished() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        platform::unblock();
+    }
+
     fn quit(&mut self) {
         let _ = self.engine.send(Command::Quit);
         if let Some(w) = self.worker.take() {
@@ -370,6 +422,49 @@ impl App {
         }
         let _ = slint::quit_event_loop();
     }
+}
+
+/// True if a secure page loads. A real TLS exchange, so it also catches
+/// connections that pass pings and lookups but stall on anything bigger.
+fn internet_works() -> bool {
+    ["https://www.cloudflare.com/cdn-cgi/trace", "https://api.nordvpn.com/v1/helpers/ips/insights"].iter().any(|url| {
+        let Ok(agent) = nord::agent() else { return false };
+        match agent.get(url).timeout(Duration::from_secs(8)).call() {
+            Ok(r) => r.into_string().is_ok(),
+            // Any answer at all means traffic gets through.
+            Err(e) => matches!(e, ureq::Error::Status(..)),
+        }
+    })
+}
+
+/// Check the connection now and then until it changes. Two misses in a row
+/// before saying it's down.
+fn watch_internet(id: u64) {
+    std::thread::spawn(move || {
+        let mut misses = 0;
+        loop {
+            let ok = cfg!(feature = "demo") || internet_works();
+            if CHECK.load(Ordering::SeqCst) != id {
+                return;
+            }
+            misses = if ok { 0 } else { misses + 1 };
+            if ok || misses >= 2 {
+                later(move |a| {
+                    if CHECK.load(Ordering::SeqCst) == id && a.online != Some(ok) {
+                        a.online = Some(ok);
+                        a.refresh();
+                    }
+                });
+            }
+            let next = Instant::now() + Duration::from_secs(if ok { 30 } else { 3 });
+            while Instant::now() < next {
+                std::thread::sleep(Duration::from_millis(500));
+                if CHECK.load(Ordering::SeqCst) != id {
+                    return;
+                }
+            }
+        }
+    });
 }
 
 fn build_window() -> Result<MainWindow, slint::PlatformError> {
@@ -497,17 +592,25 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let (tx, rx) = channel();
     let worker = std::thread::spawn(move || platform::run_engine(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
     let tray = Tray::new(|event| {
+        // Can't wait for the event loop: Windows kills us once this returns.
+        #[cfg(windows)]
+        if matches!(event, TrayEvent::Shutdown) {
+            return with(App::shutdown);
+        }
         // Deferred: the tray window procedure must not be re-entered.
         later(move |a| match event {
             TrayEvent::Open => a.show(),
             TrayEvent::Toggle => a.toggle(),
             TrayEvent::Quit => a.quit(),
+            TrayEvent::Connect if config::load_key().is_none() => a.show(),
+            TrayEvent::Connect => a.connect(None),
+            TrayEvent::Shutdown => {}
         })
     });
     let settings = config::load();
     let auto = (settings.auto_connect || reconnect) && config::load_key().is_some();
     update::tidy(settings.auto_start);
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new() }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();

@@ -1,19 +1,23 @@
 //! The user-session side: tray, auto start, single instance, app list.
+use crate::icon::Mood;
 use ksni::blocking::TrayMethods;
 use std::{io::Write, os::unix::{fs::MetadataExt, net::{UnixListener, UnixStream}}, path::PathBuf, process::Command, sync::{Arc, OnceLock}};
 
 #[derive(Clone, Copy)]
+#[allow(dead_code)] // some only happen on Windows
 pub enum TrayEvent {
     Open,
     Toggle,
     Quit,
+    Connect,
+    Shutdown,
 }
 
 type Handler = Arc<dyn Fn(TrayEvent) + Send + Sync>;
 static HANDLER: OnceLock<Handler> = OnceLock::new();
 
 struct Item {
-    connected: bool,
+    mood: Mood,
     busy: bool,
     tip: String,
     handler: Handler,
@@ -33,7 +37,7 @@ impl ksni::Tray for Item {
         let logo = std::fs::read(crate::config::dir().join("tray-logo.png")).ok();
         [16, 32, 64]
             .map(|n| {
-                let mut data = logo.as_deref().and_then(|d| crate::icon::from_png(d, n, self.connected)).unwrap_or_else(|| crate::icon::rgba(n, self.connected));
+                let mut data = logo.as_deref().and_then(|d| crate::icon::from_png(d, n, self.mood)).unwrap_or_else(|| crate::icon::rgba(n, self.mood));
                 for p in data.chunks_exact_mut(4) {
                     p.rotate_right(1); // RGBA to ARGB
                 }
@@ -58,14 +62,14 @@ impl Tray {
     pub fn new(handler: impl Fn(TrayEvent) + Send + Sync + 'static) -> Tray {
         let handler: Handler = Arc::new(handler);
         let _ = HANDLER.set(handler.clone());
-        let item = Item { connected: false, busy: false, tip: "MiniNord: not connected".into(), handler };
+        let item = Item { mood: Mood::Off, busy: false, tip: "MiniNord: not connected".into(), handler };
         // Waybar may start after us, so don't give up without a host.
         Tray(item.assume_sni_available(true).spawn().ok())
     }
-    pub fn set(&self, connected: bool, busy: bool, tip: &str) {
+    pub fn set(&self, mood: Mood, busy: bool, tip: &str) {
         if let Some(h) = &self.0 {
             h.update(|t| {
-                t.connected = connected;
+                t.mood = mood;
                 t.busy = busy;
                 t.tip = tip.into();
             });

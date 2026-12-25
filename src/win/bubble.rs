@@ -1,0 +1,176 @@
+//! Puts the speech bubble by the tray icon, in a click-through-safe layered
+//! window that never takes focus.
+use super::wide;
+use crate::{bubble::{render, H, W}, icon::Mood};
+use std::{cell::RefCell, ptr::null_mut, time::Instant};
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::Shell::*;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+const TIMER: usize = 1;
+const FRAME_MS: u32 = 60;
+/// How long the good-news and no-internet bubbles stay.
+const LINGER_MS: u64 = 6000;
+
+struct State {
+    mood: Mood,
+    /// Set when the mood changes; the bubble waits a moment before showing, so
+    /// states that flash past (start-up, reconnects) stay quiet.
+    since: Instant,
+    owner: HWND,
+    clicked: fn(HWND),
+}
+
+thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
+thread_local!(static WINDOW: std::cell::Cell<HWND> = const { std::cell::Cell::new(null_mut()) });
+
+/// `owner` is the tray icon's window; `clicked` runs when the red bubble is clicked.
+pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
+    let changed = STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.as_ref().is_some_and(|s| s.mood == mood) {
+            return false;
+        }
+        *s = Some(State { mood, since: Instant::now(), owner, clicked });
+        true
+    });
+    if !changed {
+        return;
+    }
+    let hwnd = window();
+    unsafe {
+        ShowWindow(hwnd, SW_HIDE);
+        if mood == Mood::Busy {
+            KillTimer(hwnd, TIMER);
+        } else {
+            SetTimer(hwnd, TIMER, FRAME_MS, None);
+        }
+    }
+}
+
+fn window() -> HWND {
+    let mut hwnd = WINDOW.get();
+    if !hwnd.is_null() {
+        return hwnd;
+    }
+    unsafe {
+        let class = wide("MiniNordBubble");
+        let mut wc: WNDCLASSW = std::mem::zeroed();
+        wc.lpfnWndProc = Some(proc);
+        wc.hInstance = GetModuleHandleW(std::ptr::null());
+        wc.hCursor = LoadCursorW(null_mut(), IDC_HAND);
+        wc.lpszClassName = class.as_ptr();
+        RegisterClassW(&wc);
+        hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE, class.as_ptr(), class.as_ptr(), WS_POPUP, 0, 0, 0, 0, null_mut(), null_mut(), wc.hInstance, std::ptr::null());
+    }
+    WINDOW.set(hwnd);
+    hwnd
+}
+
+/// A full-screen game, video or presentation is in front.
+fn busy_screen() -> bool {
+    let mut state = 0;
+    unsafe { SHQueryUserNotificationState(&mut state) == 0 && matches!(state, QUNS_BUSY | QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE) }
+}
+
+/// The tray icon's rectangle, or the bottom right corner if Windows won't say.
+fn anchor(owner: HWND) -> RECT {
+    unsafe {
+        let mut id: NOTIFYICONIDENTIFIER = std::mem::zeroed();
+        id.cbSize = std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32;
+        id.hWnd = owner;
+        id.uID = 1;
+        let mut r: RECT = std::mem::zeroed();
+        if Shell_NotifyIconGetRect(&id, &mut r) != 0 {
+            let mut work: RECT = std::mem::zeroed();
+            SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut work as *mut RECT).cast(), 0);
+            r = RECT { left: work.right - 60, right: work.right - 40, top: work.bottom, bottom: work.bottom };
+        }
+        r
+    }
+}
+
+unsafe fn draw(hwnd: HWND, mood: Mood, t: u64, owner: HWND) {
+    let icon = anchor(owner);
+    let mut info: MONITORINFO = std::mem::zeroed();
+    info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+    GetMonitorInfoW(MonitorFromRect(&icon, MONITOR_DEFAULTTONEAREST), &mut info);
+    let work = info.rcWork;
+    // Whole-number scaling keeps the pixels square.
+    let scale = ((GetSystemMetrics(SM_CXSMICON) as f32 / 16.0).round() as i32).clamp(1, 4);
+    let (w, h) = (W as i32 * scale, H as i32 * scale);
+    let centre = (icon.left + icon.right) / 2;
+    let below = icon.top < (work.top + work.bottom) / 2;
+    let x = (centre - w / 2).clamp(work.left, (work.right - w).max(work.left));
+    let y = if below { icon.bottom.max(work.top) } else { icon.top.min(work.bottom) - h };
+    let art = render(mood, t, (centre - x) / scale, below);
+
+    let mut bi: BITMAPINFO = std::mem::zeroed();
+    bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    let screen = GetDC(null_mut());
+    let dc = CreateCompatibleDC(screen);
+    let mut bits: *mut core::ffi::c_void = null_mut();
+    let bitmap = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+    if !bitmap.is_null() {
+        let out = std::slice::from_raw_parts_mut(bits.cast::<u8>(), (w * h * 4) as usize);
+        for (i, px) in out.chunks_exact_mut(4).enumerate() {
+            let s = ((i as i32 / w / scale) as usize * W + (i as i32 % w / scale) as usize) * 4;
+            // Premultiplied BGRA; alpha is only ever 0 or 255.
+            px.copy_from_slice(&if art[s + 3] == 0 { [0; 4] } else { [art[s + 2], art[s + 1], art[s], 255] });
+        }
+        let old = SelectObject(dc, bitmap as _);
+        let size = SIZE { cx: w, cy: h };
+        let (to, from) = (POINT { x, y }, POINT { x: 0, y: 0 });
+        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+        UpdateLayeredWindow(hwnd, screen, &to, &size, dc, &from, 0, &blend, ULW_ALPHA);
+        SelectObject(dc, old);
+        DeleteObject(bitmap as _);
+    }
+    DeleteDC(dc);
+    ReleaseDC(null_mut(), screen);
+}
+
+unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let current = || STATE.with(|s| s.borrow().as_ref().map(|s| (s.mood, s.since, s.owner, s.clicked)));
+    match msg {
+        WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
+        WM_TIMER => {
+            if let Some((mood, since, owner, _)) = current() {
+                let persists = matches!(mood, Mood::Off | Mood::Retry);
+                let delay = if persists { 1500 } else { 300 };
+                let age = since.elapsed().as_millis() as u64;
+                if age >= delay {
+                    if !persists && age - delay > LINGER_MS {
+                        KillTimer(hwnd, TIMER);
+                        ShowWindow(hwnd, SW_HIDE);
+                    } else if busy_screen() {
+                        ShowWindow(hwnd, SW_HIDE);
+                    } else {
+                        draw(hwnd, mood, age - delay, owner);
+                        ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    }
+                }
+            }
+            return 0;
+        }
+        WM_LBUTTONUP => {
+            if let Some((mood, _, owner, clicked)) = current() {
+                if matches!(mood, Mood::Off | Mood::Retry) {
+                    clicked(owner);
+                } else {
+                    KillTimer(hwnd, TIMER);
+                    ShowWindow(hwnd, SW_HIDE);
+                }
+            }
+            return 0;
+        }
+        _ => {}
+    }
+    DefWindowProcW(hwnd, msg, w, l)
+}

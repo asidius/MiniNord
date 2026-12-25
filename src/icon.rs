@@ -1,6 +1,31 @@
 //! The app's own tray icon, plus recolouring for a logo the user picks.
 pub const BLUE: [u8; 3] = [0x46, 0x87, 0xff];
 pub const GREY: [u8; 3] = [0x8b, 0x91, 0x9d];
+pub const RED: [u8; 3] = [0xff, 0x4e, 0x60];
+
+/// How protected we are, which drives the tray icon and the speech bubble.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mood {
+    /// Not connected.
+    Off,
+    /// The connection failed or dropped and is being retried.
+    Retry,
+    /// Connecting, or checking the internet: nothing to say yet.
+    Busy,
+    /// Connected, but nothing gets through.
+    NoNet,
+    Secured,
+}
+
+impl Mood {
+    pub fn colour(self) -> [u8; 3] {
+        match self {
+            Mood::Off | Mood::Retry | Mood::Busy => RED,
+            Mood::NoNet => GREY,
+            Mood::Secured => BLUE,
+        }
+    }
+}
 
 /// The mascot, 16x16. Her blue turns grey when disconnected.
 const SPRITE: [&[u8; 16]; 16] = [
@@ -22,18 +47,15 @@ const SPRITE: [&[u8; 16]; 16] = [
     b".o..wwwnnwww..o.",
 ];
 
-fn colour(c: u8, connected: bool) -> Option<[u8; 3]> {
-    if !connected && b"oBi".contains(&c) {
-        return Some([123, 126, 134]);
+fn colour(c: u8, mood: Mood) -> Option<[u8; 3]> {
+    if b"oBi".contains(&c) {
+        return Some(mood.colour());
     }
     Some(match c {
-        b'o' => [70, 135, 255],
-        b'B' => [70, 135, 255],
         b'n' => [30, 42, 74],
         b's' => [235, 242, 254],
         b'p' => [247, 184, 190],
         b'e' => [14, 24, 56],
-        b'i' => [70, 135, 255],
         b'b' => [255, 170, 180],
         b'm' => [194, 94, 110],
         b'w' => [255, 255, 255],
@@ -42,12 +64,12 @@ fn colour(c: u8, connected: bool) -> Option<[u8; 3]> {
 }
 
 /// Straight-alpha RGBA, nearest-pixel scaled so the art stays crisp.
-pub fn rgba(size: u32, connected: bool) -> Vec<u8> {
+pub fn rgba(size: u32, mood: Mood) -> Vec<u8> {
     let mut out = Vec::with_capacity((size * size * 4) as usize);
     for y in 0..size {
         for x in 0..size {
             let cell = SPRITE[(y * 16 / size) as usize][(x * 16 / size) as usize];
-            match colour(cell, connected) {
+            match colour(cell, mood) {
                 Some([r, g, b]) => out.extend_from_slice(&[r, g, b, 255]),
                 None => out.extend_from_slice(&[0; 4]),
             }
@@ -56,8 +78,8 @@ pub fn rgba(size: u32, connected: bool) -> Vec<u8> {
     out
 }
 
-/// A logo the user picked: its shape (alpha) in blue or grey, scaled to `size`.
-pub fn from_png(data: &[u8], size: u32, connected: bool) -> Option<Vec<u8>> {
+/// A logo the user picked: its shape (alpha) in the mood's colour, scaled to `size`.
+pub fn from_png(data: &[u8], size: u32, mood: Mood) -> Option<Vec<u8>> {
     let mut d = png::Decoder::new(data);
     d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut reader = d.read_info().ok()?;
@@ -68,7 +90,7 @@ pub fn from_png(data: &[u8], size: u32, connected: bool) -> Option<Vec<u8>> {
     let mut buf = vec![0; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let ch = info.color_type.samples();
-    let color = if connected { BLUE } else { GREY };
+    let color = mood.colour();
     let side = w.max(h) as u64;
     let n = size as u64;
     let mut out = Vec::with_capacity((n * n * 4) as usize);
@@ -103,7 +125,7 @@ mod tests {
         let mut e = png::Encoder::new(&mut file, 4, 2);
         e.set_color(png::ColorType::Rgba);
         e.write_header().unwrap().write_image_data(&[255; 32]).unwrap();
-        let out = super::from_png(&file, 4, true).unwrap();
+        let out = super::from_png(&file, 4, super::Mood::Secured).unwrap();
         assert_eq!(&out[0..4], &[0x46, 0x87, 0xff, 0]); // padded row
         assert_eq!(&out[16..20], &[0x46, 0x87, 0xff, 255]);
     }
