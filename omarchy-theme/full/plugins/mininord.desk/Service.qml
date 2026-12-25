@@ -11,6 +11,28 @@ Item {
   property var win: null
   property var server: null
 
+  readonly property var hello: [
+    "Poof! We're invisible.",
+    "All safe. I checked twice.",
+    "Disguise on. Go do your thing.",
+    "Guardian on duty. You relax.",
+    "Encrypted and fabulous."
+  ]
+  readonly property var goodbye: [
+    "Psst... everyone can see us.",
+    "No disguise? Bold. Very bold.",
+    "Um... your IP is showing.",
+    "Your provider is taking notes.",
+    "I don't like it out here."
+  ]
+  // Mini tells you, with a different line each time.
+  function say(name) {
+    var lines = name ? hello : goodbye
+    var line = lines[Math.floor(Math.random() * lines.length)]
+    var icon = String(Qt.resolvedUrl(name ? "mini-on.png" : "mini-off.png")).replace("file://", "")
+    Quickshell.execDetached(["notify-send", "-i", icon, "Mini", name ? line + "\n" + name : line])
+  }
+
   Process {
     id: active
     command: ["hyprctl", "-j", "activewindow"]
@@ -36,7 +58,7 @@ Item {
       onStreamFinished: {
         var name = text.trim()
         if (root.server !== null && name !== root.server)
-          Quickshell.execDetached(["notify-send", "MiniNord", name ? "Connected\n" + name : "Disconnected"])
+          root.say(name)
         root.server = name
       }
     }

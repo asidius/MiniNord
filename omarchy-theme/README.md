@@ -16,13 +16,15 @@ Run it again to update. Or from a clone of this repo:
 
 This installs colours, wallpapers, window borders and shell colours only.
 
+Five wallpapers: Mini, the squad, Mini transforming, the original Mini and plain pixels. Switch between them with Omarchy's background picker.
+
 ## Full concept
 
 ![full version](full/preview.png)
 
 <sub>Render, not a screenshot.</sub>
 
-Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume) and the mascot in `fastfetch`:
+Theme plus the mascot button, square workspaces, VPN status, Mini's VPN notifications, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume) and the mascot in `fastfetch`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh

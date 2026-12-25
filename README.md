@@ -56,12 +56,12 @@ For Omarchy 4. Pick one:
 
 | | Theme only | Full |
 |---|:-:|:-:|
-| Colours, wallpapers, square blue borders | yes | yes |
+| Colours, five wallpapers, square blue borders | yes | yes |
 | Bar, launcher, menu and notification colours | yes | yes |
 | Mascot menu button, square workspaces, uppercase clock | | yes |
 | VPN status, CPU/MEM/BAT meters | | yes |
 | Corner brackets: focused window, menu, notifications, volume | | yes |
-| Mascot in `fastfetch`, VPN connect notifications | | yes |
+| Mascot in `fastfetch`, Mini's VPN notifications | | yes |
 
 **Theme only**
 
