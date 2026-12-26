@@ -1,4 +1,5 @@
 //! The user-session side: tray, auto start, single instance, app list.
+use super::bubble::{Bubble, Click};
 use crate::{config::{TrayMenu, PAUSES}, icon::Mood};
 use ksni::blocking::TrayMethods;
 use std::{io::Write, os::unix::{fs::MetadataExt, net::{UnixListener, UnixStream}}, path::PathBuf, process::Command, sync::{Arc, OnceLock}};
@@ -77,17 +78,27 @@ impl ksni::Tray for Item {
 }
 
 /// None when no tray host is running.
-pub struct Tray(Option<ksni::blocking::Handle<Item>>, std::cell::Cell<bool>);
+pub struct Tray(Option<ksni::blocking::Handle<Item>>, std::cell::Cell<bool>, Option<Bubble>);
 
 impl Tray {
     pub fn new(handler: impl Fn(TrayEvent) + Send + Sync + 'static) -> Tray {
         let handler: Handler = Arc::new(handler);
         let _ = HANDLER.set(handler.clone());
+        let clicked = handler.clone();
+        let bubble = Bubble::start(move |click| {
+            clicked(match click {
+                Click::Open => TrayEvent::Open,
+                Click::Connect => TrayEvent::Connect,
+            })
+        });
         let item = Item { mood: Mood::Off, busy: false, tip: "MiniNord: not connected".into(), menu: TrayMenu::default(), handler };
         // Waybar may start after us, so don't give up without a host.
-        Tray(item.assume_sni_available(true).spawn().ok(), Default::default())
+        Tray(item.assume_sni_available(true).spawn().ok(), Default::default(), bubble)
     }
     pub fn set(&self, mood: Mood, busy: bool, tip: &str) {
+        if let Some(b) = &self.2 {
+            b.mood(mood);
+        }
         if let Some(h) = &self.0 {
             h.update(|t| {
                 t.mood = mood;
@@ -96,10 +107,13 @@ impl Tray {
             });
         }
     }
-    /// There's no bubble here, so the desktop's notifications carry the news.
+    /// Her bubble says so. Without one (no layer shell) it's a notification.
     pub fn offer_update(&self, version: &str) {
         if self.1.get() {
             return;
+        }
+        if let Some(b) = &self.2 {
+            return b.news();
         }
         let body = format!("Version {version} is here. Open MiniNord and press Install Update.");
         if let Ok(mut child) = std::process::Command::new("notify-send").args(["--app-name=MiniNord", "--icon=mininord", "Mini", &body]).spawn() {
@@ -113,6 +127,9 @@ impl Tray {
     }
     pub fn set_quiet(&self, on: bool) {
         self.1.set(on);
+        if let Some(b) = &self.2 {
+            b.quiet(on);
+        }
     }
     pub fn reload_icons(&self) {
         if let Some(h) = &self.0 {

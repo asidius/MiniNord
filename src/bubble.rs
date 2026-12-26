@@ -1,5 +1,5 @@
 //! The mascot's pixel speech bubble, drawn into a plain RGBA buffer so it can be
-//! checked anywhere. `win::bubble` puts it on screen.
+//! checked anywhere. `win::bubble` and `linux::bubble` put it on screen.
 use crate::icon::Mood;
 
 pub const W: usize = 356;

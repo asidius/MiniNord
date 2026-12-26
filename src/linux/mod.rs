@@ -1,4 +1,5 @@
 //! Linux: the window runs as the user, a small root service does the networking.
+mod bubble;
 mod client;
 mod desktop;
 mod service;

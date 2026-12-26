@@ -22,6 +22,8 @@ Run it again to update. Or from a clone of this repo:
 
 This installs colours, wallpapers, window borders and shell colours only.
 
+**Helium is left unthemed.** Omarchy's browser colour policy would otherwise recolour it and show "managed by your organisation". The installer starts Helium with `/etc/chromium/policies` hidden, so no system policy applies to it. Chromium is unaffected. To undo, delete `~/.local/bin/helium*-unthemed` and `~/.local/share/applications/helium*.desktop` (restore the `.orig` copy if there is one).
+
 Four wallpapers: Mini, the squad, Mini connecting and plain pixels. Switch between them with Omarchy's background picker.
 
 ## Full
@@ -32,7 +34,7 @@ Mini's bar, with her head button, square workspaces, VPN status and meters.
 
 <sub>Render, not a screenshot.</sub>
 
-Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window, menu, notifications, volume), the mascot in `fastfetch` and [Talk to Mini](#talk-to-mini):
+Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window including its title bar, menu, notifications, volume; hidden while a window is dragged), the mascot in `fastfetch` and [Talk to Mini](#talk-to-mini):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh

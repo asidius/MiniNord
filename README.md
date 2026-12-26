@@ -78,7 +78,7 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 | **Twins** | Split tunnel | Apps you choose skip the VPN |
 | **Translator** | Custom DNS | Use your own DNS, such as `9.9.9.9` |
 
-A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, **Quiet Mini** (no bubbles or notifications), your own tray logo, and updates. MiniNord checks for updates by itself and Mini tells you, in the app and in a speech bubble (a notification on Arch). Nothing installs until you press **Install Update**.
+A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, **Quiet Mini** (no bubbles or notifications), your own tray logo, and updates. MiniNord checks for updates by itself and Mini tells you, in the app and in a speech bubble. On Arch the bubble sits at the top right, on Hyprland, Sway and KDE. Without layer-shell (GNOME), updates arrive as a notification. Nothing installs until you press **Install Update**.
 
 <a name="mini"></a>
 <p><img src="docs/h-mini.png" alt="Play with Mini" width="100%"></p>

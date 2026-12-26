@@ -4,7 +4,7 @@
 mod app;
 mod clock;
 mod log;
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod bubble;
 mod config;
 #[cfg(feature = "demo")]
