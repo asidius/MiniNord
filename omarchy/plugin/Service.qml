@@ -27,8 +27,12 @@ Item {
   readonly property int spriteWidth: Math.max(mind.cfg.size === "small" ? 180 : mind.cfg.size === "large" ? 340 : 260, 280)
   readonly property bool spriteShown: mind.cfg.look === "sprite" && !(mind.cfg.quiet && mind.fullscreen)
 
+  // Set while the chat was opened from the pill on Shibumi's side bar.
+  property string pinEdge: ""
+
   // on: the screen of the sprite that was clicked.
   function show(which, on) {
+    pinEdge = ""
     var focused = Hyprland.focusedMonitor
     var beside = mind.cfg.look === "sprite" && which === "chat" && mind.cfg.monitor !== "all"
     overlay.screen = screenNamed(on || (beside ? mind.cfg.monitor : focused ? focused.name : ""))
@@ -143,6 +147,11 @@ Item {
     target: "mininord"
     function chat(): void { if (root.panel === "chat") root.panel = ""; else root.show("chat") }
     function settings(): void { root.show("settings") }
+    function pin(edge: string): void {
+      if (root.panel === "chat") { root.panel = ""; return }
+      root.show("chat")
+      root.pinEdge = edge
+    }
   }
 
   // Keep trying while Ollama is down, so she wakes up once it starts.
@@ -248,8 +257,9 @@ Item {
       visible: root.panel === "chat"
       readonly property bool beside: mind.cfg.look === "sprite"
       height: Math.min(520, parent.height - 60)
-      x: !beside ? 10 : mind.cfg.side === "left" ? root.spriteWidth + 10 : parent.width - width - root.spriteWidth - 10
-      y: beside ? parent.height - height - 20 : 10
+      x: root.pinEdge ? (root.pinEdge === "left" ? 10 : parent.width - width - 10)
+        : !beside ? 10 : mind.cfg.side === "left" ? root.spriteWidth + 10 : parent.width - width - root.spriteWidth - 10
+      y: root.pinEdge ? (parent.height - height) / 2 : beside ? parent.height - height - 20 : 10
       onClosed: root.panel = ""
       onSettings: root.show("settings")
     }

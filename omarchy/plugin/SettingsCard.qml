@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Io
 
 Card {
   id: root
@@ -10,6 +11,22 @@ Card {
   width: 820
   height: Math.min(body.height + 80, parent ? parent.height - 60 : 10000)
   Theme { id: c }
+
+  // Shibumi's side bar: "none" without Shibumi, else "on" or "off".
+  readonly property string pinScript: String(Qt.resolvedUrl("shibumi-pin.sh")).replace("file://", "")
+  property string pin: "none"
+  property string pinError: ""
+  onVisibleChanged: if (visible) pinStatus.running = true
+  Process {
+    id: pinStatus
+    command: ["sh", root.pinScript, "status"]
+    stdout: StdioCollector { onStreamFinished: root.pin = text.trim() || "none" }
+  }
+  Process {
+    id: pinSet
+    stderr: StdioCollector { onStreamFinished: root.pinError = text.trim() }
+    onExited: pinStatus.running = true
+  }
   focus: true
   Keys.onEscapePressed: root.closed()
 
@@ -81,6 +98,29 @@ Card {
         options: root.monitors.map(function(n) { return [n, n] }).concat([[root.monitors.length > 2 ? "All" : "Both", "all"]])
       }
       Switch { visible: root.cfg.look === "sprite"; label: "Stay above windows"; key: "onTop" }
+      Item {
+        visible: root.pin !== "none"
+        width: parent.width
+        height: 40
+        Text { y: 3; text: "Shibumi side bar"; color: c.text; font.family: c.font; font.pixelSize: 13 }
+        Text {
+          y: 23; width: parent.width - 60
+          text: root.pinError || "Restarts the shell. Turn off to update Shibumi."
+          color: root.pinError ? c.warn : c.dim
+          font.family: c.font; font.pixelSize: 11; elide: Text.ElideRight
+        }
+        Btn {
+          anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+          implicitWidth: 52
+          label: root.pin === "on" ? "ON" : "OFF"
+          on: root.pin === "on"
+          onClicked: {
+            root.pinError = ""
+            pinSet.command = ["sh", root.pinScript, root.pin === "on" ? "off" : "on"]
+            pinSet.running = true
+          }
+        }
+      }
 
       Head { text: "HER BRAIN" }
       Row {

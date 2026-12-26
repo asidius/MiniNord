@@ -15,6 +15,8 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/insta
 
 Click her face in the bar, press **Super+Alt+M**, or click the desktop sprite. Right-click the face (or use **Mini Settings** in the launcher) for settings. Works with Shibumi Shell. Run the command again to update.
 
+**Shibumi V3 side bar:** turn on **Shibumi side bar** in Mini Settings to put her face above the clock. It edits one Shibumi file, so turn it off before updating Shibumi.
+
 The installer also removes the MiniNord theme and bar from earlier versions, if you have them.
 
 Remove:
