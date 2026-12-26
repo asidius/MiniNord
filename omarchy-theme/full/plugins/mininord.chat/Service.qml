@@ -21,10 +21,16 @@ Item {
     for (var i = 0; i < all.length; i++) if (all[i].name === name) return all[i]
     return all[0] || null
   }
+  // One sprite, or one on every screen.
+  readonly property var spriteScreens: mind.cfg.monitor === "all" ? Quickshell.screens : [screenNamed(mind.cfg.monitor)]
+  readonly property int spriteWidth: Math.max(mind.cfg.size === "small" ? 180 : mind.cfg.size === "large" ? 340 : 260, 280)
+  readonly property bool spriteShown: mind.cfg.look === "sprite" && !(mind.cfg.quiet && mind.fullscreen)
 
-  function show(which) {
+  // on: the screen of the sprite that was clicked.
+  function show(which, on) {
     var focused = Hyprland.focusedMonitor
-    overlay.screen = screenNamed(mind.cfg.look === "sprite" && which === "chat" ? mind.cfg.monitor : focused ? focused.name : "")
+    var beside = mind.cfg.look === "sprite" && which === "chat" && mind.cfg.monitor !== "all"
+    overlay.screen = screenNamed(on || (beside ? mind.cfg.monitor : focused ? focused.name : ""))
     mind.refresh()
     panel = which
     Qt.callLater(function() { if (which === "chat") chatCard.focusInput(); else settingsCard.forceActiveFocus() })
@@ -60,7 +66,11 @@ Item {
     mind.react(kind, what, function(text, mood) {
       var line = detail ? text + "\n" + detail : text
       // A sprite behind windows can't be seen, so notify instead.
-      if (mind.cfg.look === "sprite" && sprite.visible && (mind.cfg.onTop || !root.windowOpen)) { her.speak(line, mood); return }
+      if (root.spriteShown && (mind.cfg.onTop || !root.windowOpen)) {
+        var all = sprites.instances
+        for (var i = 0; i < all.length; i++) all[i].figure.speak(line, mood)
+        return
+      }
       var icon = String(Qt.resolvedUrl("art/" + mood + ".png")).replace("file://", "")
       Quickshell.execDetached(["notify-send", "-i", icon, "Mini", line])
     })
@@ -182,22 +192,28 @@ Item {
   Timer { interval: 180000; running: true; onTriggered: { updates.running = true; again.start() } }
   Timer { id: again; interval: 21600000; repeat: true; onTriggered: updates.running = true }
 
-  PanelWindow {
-    id: sprite
-    screen: root.screenNamed(mind.cfg.monitor)
-    visible: mind.cfg.look === "sprite" && !(mind.cfg.quiet && mind.fullscreen)
-    anchors { bottom: true; left: mind.cfg.side === "left"; right: mind.cfg.side === "right" }
-    implicitWidth: her.width
-    implicitHeight: her.height
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.layer: mind.cfg.onTop ? WlrLayer.Top : WlrLayer.Bottom
-    WlrLayershell.namespace: "mininord-sprite"
-    mask: Region { item: her.body }
-    MiniSprite {
-      id: her
-      brain: mind
-      onClicked: { if (root.panel === "chat") root.panel = ""; else root.show("chat") }
+  Variants {
+    id: sprites
+    model: root.spriteScreens
+    PanelWindow {
+      id: sprite
+      required property var modelData
+      property alias figure: her
+      screen: modelData
+      visible: root.spriteShown
+      anchors { bottom: true; left: mind.cfg.side === "left"; right: mind.cfg.side === "right" }
+      implicitWidth: her.width
+      implicitHeight: her.height
+      color: "transparent"
+      exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.layer: mind.cfg.onTop ? WlrLayer.Top : WlrLayer.Bottom
+      WlrLayershell.namespace: "mininord-sprite"
+      mask: Region { item: her.body }
+      MiniSprite {
+        id: her
+        brain: mind
+        onClicked: { if (root.panel === "chat") root.panel = ""; else root.show("chat", sprite.modelData.name) }
+      }
     }
   }
 
@@ -218,7 +234,7 @@ Item {
       visible: root.panel === "chat"
       readonly property bool beside: mind.cfg.look === "sprite"
       height: Math.min(520, parent.height - 60)
-      x: !beside ? 10 : mind.cfg.side === "left" ? her.width + 10 : parent.width - width - her.width - 10
+      x: !beside ? 10 : mind.cfg.side === "left" ? root.spriteWidth + 10 : parent.width - width - root.spriteWidth - 10
       y: beside ? parent.height - height - 20 : 38
       onClosed: root.panel = ""
       onSettings: root.show("settings")

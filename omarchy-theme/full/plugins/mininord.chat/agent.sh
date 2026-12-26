@@ -20,9 +20,11 @@ claude)
   # The account picked in Omarchy's agents panel.
   home=$(omarchy-agent-account-home claude 2>/dev/null)
   [ -z "$home" ] || export CLAUDE_CONFIG_DIR="$home"
-  # No tools, MCP servers, hooks, skills or saved session.
-  timeout 60 claude -p --model haiku --safe-mode --tools "" --strict-mcp-config \
-    --disable-slash-commands --no-session-persistence --system-prompt "$2" -- "$3" </dev/null
+  # Web search is its only tool: no files or commands, MCP servers, hooks,
+  # skills or saved session.
+  timeout 60 claude -p --model haiku --safe-mode --tools WebSearch --allowedTools WebSearch \
+    --strict-mcp-config --disable-slash-commands --no-session-persistence \
+    --system-prompt "$2 You can search the web. Do it for anything current, such as weather or news. If you need a town and weren't given one, ask. No links or source lists." -- "$3" </dev/null
   ;;
 agy)
   # Gemini has no switch for tools off: plan mode makes no edits, and anything

@@ -44,7 +44,7 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 
 Part of the full version. She answers with whichever you pick in **Mini Settings**:
 
-- **Claude** or **Gemini**, using the sign-in from Omarchy's agents panel (the robot button in the bar). Chats go to Anthropic or Google and count against your plan. Claude runs with all tools off. Gemini's CLI has no such switch, so it runs in plan mode in an empty folder.
+- **Claude** or **Gemini**, using the sign-in from Omarchy's agents panel (the robot button in the bar). Chats go to Anthropic or Google and count against your plan. Claude can search the web, and has no other tools. Gemini's CLI has no such switch, so it runs in plan mode in an empty folder.
 - **[Ollama](https://ollama.com)**, a local model, so chats stay on your PC.
 
 Until you pick, she uses Omarchy's default agent if it is Claude or Gemini, otherwise Ollama. Her remarks about VPN, battery and updates are never sent to Claude or Gemini.
@@ -55,7 +55,7 @@ Until you pick, she uses Omarchy's default agent if it is Claude or Gemini, othe
 
 - **Open her:** Super+Alt+M, or right-click her head in the bar.
 - **Set up:** open **Mini Settings** from the launcher and for Ollama press **Set up Ollama** (installs from the official repos and downloads `qwen3.5:4b`, about 3-4 GB).
-- **Look:** bar popup, or a sprite on your desktop (corner, size, screen). Windows cover the sprite unless **Stay above windows** is on.
+- **Look:** bar popup, or a sprite on your desktop (corner, size, one screen or all). Windows cover the sprite unless **Stay above windows** is on.
 - **Chat:** talk to her.
 - **Reactions:** VPN changes, low battery, Omarchy updates.
 - **Actions** (off until you switch it on): `open <app>`, volume up/down, mute, lock, VPN connect/disconnect. Only what you type can trigger them, never the model. VPN needs the latest MiniNord app.

@@ -78,7 +78,7 @@ Card {
       Choice {
         visible: root.cfg.look === "sprite" && root.monitors.length > 1
         label: "Screen"; key: "monitor"
-        options: root.monitors.map(function(n) { return [n, n] })
+        options: root.monitors.map(function(n) { return [n, n] }).concat([[root.monitors.length > 2 ? "All" : "Both", "all"]])
       }
       Switch { visible: root.cfg.look === "sprite"; label: "Stay above windows"; key: "onTop" }
 
@@ -101,7 +101,7 @@ Card {
         readonly property bool ready: root.brain.online && root.brain.models.length > 0
         width: parent.width
         wrapMode: Text.Wrap
-        text: root.brain.engine === "claude" ? "Chats go to Anthropic and count against your Claude plan."
+        text: root.brain.engine === "claude" ? "Chats go to Anthropic and count against your Claude plan. It can search the web."
           : root.brain.engine === "agy" ? "Chats go to Google and count against your Google plan."
           : !root.brain.online ? "Ollama isn't running. Press Set up Ollama."
           : ready ? "Runs on this computer only." : "No model yet. Press Set up Ollama."

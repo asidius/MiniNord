@@ -173,7 +173,7 @@ Press **Refresh** in Mini Settings. Any other model you pull shows up there too.
 ### Settings
 | Setting | Choices |
 |---|---|
-| Look | Bar popup, or desktop sprite (corner, size, screen) |
+| Look | Bar popup, or desktop sprite (corner, size, one screen or all) |
 | Use | Claude, Gemini or Ollama |
 | Chat | on / off |
 | Reactions | VPN changes, low battery, Omarchy updates |
