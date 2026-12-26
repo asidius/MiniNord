@@ -17,4 +17,5 @@ for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
 done
 [ -f "$save/fastfetch.jsonc" ] && cp "$save/fastfetch.jsonc" "$ff/config.jsonc"
 rm -rf "$save"
+rm -f "$HOME/MiniNord/style"
 omarchy-restart-shell

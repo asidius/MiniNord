@@ -2,7 +2,9 @@
 # Installs the MiniNord theme for Omarchy and switches to it.
 # Run from a clone, or pipe it from GitHub: only the theme is installed.
 set -e
-dest="$HOME/.config/omarchy/themes/mininord"
+name=mininord
+[ "${1-}" != "--vinyl" ] || name=mininord-vinyl
+dest="$HOME/.config/omarchy/themes/$name"
 case "$0" in
   *install.sh) src=$(cd "$(dirname "$0")" && pwd) ;;
   *)
@@ -17,8 +19,10 @@ esac
 rm -rf "$dest/backgrounds"
 mkdir -p "$dest"
 cp -r "$src"/. "$dest"/
-rm -rf "$dest/install.sh" "$dest/README.md" "$dest/full"
-omarchy theme set mininord
+# The Vinyl style is the same theme with its own colours and wallpapers on top.
+[ "$name" = mininord ] || { rm -rf "$dest/backgrounds"; cp -r "$src"/vinyl/. "$dest"/; }
+rm -rf "$dest/install.sh" "$dest/README.md" "$dest/full" "$dest/vinyl" "$dest/chat.png"
+omarchy theme set "$name"
 
 # Omarchy colours Chromium through a system policy that Helium reads too, which
 # recolours it and marks it "managed by your organisation". Start Helium with

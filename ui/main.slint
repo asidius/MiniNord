@@ -5,17 +5,32 @@ import "../assets/fonts/JetBrainsMono-Bold.ttf";
 
 export struct Row { title: string, detail: string, kind: int, id: int, default: bool, tag: string, load: int, can-fav: bool, fav: bool }
 
-// Near-black surfaces; the Nord blue is left as it is.
-global C {
-    out property <color> bg: #05070b;
-    out property <color> panel: #090c13;
-    out property <color> raised: #0e1320;
-    out property <color> line: #182135;
-    out property <color> text: #c8d3ee;
-    out property <color> dim: #6b7899;
-    out property <color> blue: #4687ff;
-    out property <color> tint: #0d1a33;
-    out property <color> warn: #e0a84a;
+// Near-black surfaces; the Nord blue is left as it is. The Vinyl style swaps
+// it all for black and aged cream.
+export global C {
+    in property <bool> vinyl;
+    out property <color> bg: vinyl ? #060606 : #05070b;
+    out property <color> panel: vinyl ? #0b0b0b : #090c13;
+    out property <color> raised: vinyl ? #121211 : #0e1320;
+    out property <color> line: vinyl ? #2c2a26 : #182135;
+    out property <color> text: vinyl ? #e0d8cd : #c8d3ee;
+    out property <color> dim: vinyl ? #9a948a : #6b7899;
+    out property <color> blue: vinyl ? #d3cabf : #4687ff;
+    out property <color> tint: vinyl ? #23221f : #0d1a33;
+    out property <color> warn: vinyl ? #d0ab70 : #e0a84a;
+    out property <color> soft: vinyl ? #e4ddd2 : #8fb6ff;
+    out property <color> edge: vinyl ? #3a3732 : #24345c;
+    out property <color> edge-on: vinyl ? #625a4d : #2b3a5c;
+    out property <color> off: vinyl ? #cf6a5f : #ff5564;
+    out property <color> off-tag: vinyl ? #e0877d : #ff7a86;
+    out property <color> off-bg: vinyl ? #170d0b : #1a0b12;
+    out property <color> idle: vinyl ? #9a948a : #8b93a7;
+    out property <color> idle-tag: vinyl ? #cbc1b7 : #c4cad8;
+    out property <color> idle-bg: vinyl ? #151514 : #141821;
+    out property <color> on-bg: vinyl ? #1a1612 : #0a1734;
+    out property <color> dot: vinyl ? #191917 : #0f1b35;
+    out property <color> shine: vinyl ? #f2ece2 : #c4d9ff;
+    out property <color> shade: vinyl ? #625a4d : #24488f;
 }
 
 component Label inherits Text {
@@ -177,49 +192,51 @@ component Character inherits Rectangle {
     height: self.width;
     property <length> unit: self.width / 420;
     // Where the point between her eyes is, and her size, per pose.
-    property <length> ax: unit * (pose == 0 || pose == 3 ? 209.9 : 209.8);
-    property <length> ay: unit * (pose == 1 ? 194 : pose == 2 ? 195 : 201);
-    property <float> grow: pose == 0 || pose == 3 ? 1.2 : 1.22;
+    // Vinyl's connecting pose is its own drawing (TRANSFORM in tools/vinyl.py).
+    property <bool> own-drawing: C.vinyl && pose == 3;
+    property <length> ax: unit * (own-drawing ? 208.2 : pose == 0 || pose == 3 ? 209.9 : 209.8);
+    property <length> ay: unit * (own-drawing ? 177.2 : pose == 1 ? 194 : pose == 2 ? 195 : 201);
+    property <float> grow: own-drawing ? 1.06 : pose == 0 || pose == 3 ? 1.2 : 1.22;
     property <bool> own-colours: pose == 0 || pose == 3;
 
     Image {
         width: 100%;
         height: 100%;
-        source: root.pose == 0 ? @image-url("../assets/story/secured.png")
-            : root.pose == 1 ? @image-url("../assets/story/worried.png")
-            : root.pose == 2 ? @image-url("../assets/story/sad.png")
-            : @image-url("../assets/story/transform.png");
+        source: root.pose == 0 ? (C.vinyl ? @image-url("../assets/vinyl/story/secured.png") : @image-url("../assets/story/secured.png"))
+            : root.pose == 1 ? (C.vinyl ? @image-url("../assets/vinyl/story/worried.png") : @image-url("../assets/story/worried.png"))
+            : root.pose == 2 ? (C.vinyl ? @image-url("../assets/vinyl/story/sad.png") : @image-url("../assets/story/sad.png"))
+            : (C.vinyl ? @image-url("../assets/vinyl/story/transform.png") : @image-url("../assets/story/transform.png"));
     }
     if Mini.eyes != 0: Image {
         x: root.unit * 100;
         y: root.unit * 130;
         width: root.unit * 220;
         height: root.unit * 160;
-        source: root.pose == 0 ? @image-url("../assets/mini/patch_eyes_secured.png") : root.pose == 1 ? @image-url("../assets/mini/patch_eyes_worried.png") : root.pose == 2 ? @image-url("../assets/mini/patch_eyes_sad.png") : @image-url("../assets/mini/patch_eyes_transform.png");
+        source: root.pose == 0 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_secured.png") : @image-url("../assets/mini/patch_eyes_secured.png")) : root.pose == 1 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_worried.png") : @image-url("../assets/mini/patch_eyes_worried.png")) : root.pose == 2 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_sad.png") : @image-url("../assets/mini/patch_eyes_sad.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_transform.png") : @image-url("../assets/mini/patch_eyes_transform.png"));
     }
     if Mini.mouth != 0: Image {
         x: root.unit * 100;
         y: root.unit * 130;
         width: root.unit * 220;
         height: root.unit * 160;
-        source: root.pose == 0 ? @image-url("../assets/mini/patch_mouth_secured.png") : root.pose == 1 ? @image-url("../assets/mini/patch_mouth_worried.png") : root.pose == 2 ? @image-url("../assets/mini/patch_mouth_sad.png") : @image-url("../assets/mini/patch_mouth_transform.png");
+        source: root.pose == 0 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_secured.png") : @image-url("../assets/mini/patch_mouth_secured.png")) : root.pose == 1 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_worried.png") : @image-url("../assets/mini/patch_mouth_worried.png")) : root.pose == 2 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_sad.png") : @image-url("../assets/mini/patch_mouth_sad.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_transform.png") : @image-url("../assets/mini/patch_mouth_transform.png"));
     }
-    if Mini.blush: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_blush.png"); }
-    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/eyes_white.png"); }
-    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; dx: Mini.look-x; dy: Mini.look-y; source: @image-url("../assets/mini/eyes_iris.png"); }
+    if Mini.blush: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/fx_blush.png") : @image-url("../assets/mini/fx_blush.png")); }
+    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_white.png") : @image-url("../assets/mini/eyes_white.png")); }
+    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; dx: Mini.look-x; dy: Mini.look-y; source: (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_iris.png") : @image-url("../assets/mini/eyes_iris.png")); }
     if Mini.eyes > 1: Part {
         unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
-        source: Mini.eyes == 2 ? @image-url("../assets/mini/eyes_half.png") : Mini.eyes == 3 ? @image-url("../assets/mini/eyes_closed.png") : Mini.eyes == 4 ? @image-url("../assets/mini/eyes_happy.png") : Mini.eyes == 5 ? @image-url("../assets/mini/eyes_squeeze.png") : Mini.eyes == 6 ? @image-url("../assets/mini/eyes_teary.png") : @image-url("../assets/mini/eyes_wink.png");
+        source: Mini.eyes == 2 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_half.png") : @image-url("../assets/mini/eyes_half.png")) : Mini.eyes == 3 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_closed.png") : @image-url("../assets/mini/eyes_closed.png")) : Mini.eyes == 4 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_happy.png") : @image-url("../assets/mini/eyes_happy.png")) : Mini.eyes == 5 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_squeeze.png") : @image-url("../assets/mini/eyes_squeeze.png")) : Mini.eyes == 6 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_teary.png") : @image-url("../assets/mini/eyes_teary.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_wink.png") : @image-url("../assets/mini/eyes_wink.png"));
     }
     if Mini.mouth != 0: Part {
         unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
-        source: Mini.mouth == 1 ? (root.own-colours ? @image-url("../assets/mini/mouth_art_small.png") : @image-url("../assets/mini/mouth_small.png"))
-            : Mini.mouth == 2 ? (root.own-colours ? @image-url("../assets/mini/mouth_art_smile.png") : @image-url("../assets/mini/mouth_smile.png"))
-            : Mini.mouth == 3 ? @image-url("../assets/mini/mouth_pout.png")
-            : @image-url("../assets/mini/mouth_wavy.png");
+        source: Mini.mouth == 1 ? (root.own-colours ? (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_art_small.png") : @image-url("../assets/mini/mouth_art_small.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_small.png") : @image-url("../assets/mini/mouth_small.png")))
+            : Mini.mouth == 2 ? (root.own-colours ? (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_art_smile.png") : @image-url("../assets/mini/mouth_art_smile.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_smile.png") : @image-url("../assets/mini/mouth_smile.png")))
+            : Mini.mouth == 3 ? (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_pout.png") : @image-url("../assets/mini/mouth_pout.png"))
+            : (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_wavy.png") : @image-url("../assets/mini/mouth_wavy.png"));
     }
-    if Mini.sweat: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_sweat.png"); }
-    if Mini.sparkles: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_sparkles.png"); }
+    if Mini.sweat: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/fx_sweat.png") : @image-url("../assets/mini/fx_sweat.png")); }
+    if Mini.sparkles: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/fx_sparkles.png") : @image-url("../assets/mini/fx_sparkles.png")); }
 }
 
 // The scene Mini stands in.
@@ -232,12 +249,19 @@ component Stage inherits Rectangle {
     border-width: 1px;
     border-color: root.tone;
     clip: true;
-    for p in Pixels.scatter: Rectangle {
+    for p in (C.vinyl ? [] : Pixels.scatter): Rectangle {
         x: p.x * 1px;
         y: Math.mod(p.y, 300) * 1px;
         width: 5px;
         height: 5px;
-        background: #8fb6ff.with-alpha(0.12);
+        background: C.soft.with-alpha(0.12);
+    }
+    if C.vinyl: Image {
+        width: min(330px, parent.height);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: @image-url("../assets/vinyl/record.png");
     }
     art := Character {
         width: min(280px, parent.height - 16px);
@@ -282,7 +306,7 @@ component Dialogue inherits Rectangle {
     height: 92px;
     background: C.raised;
     border-width: 1px;
-    border-color: #24345c;
+    border-color: C.edge;
     TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Mini.next(); } }
     Brackets { }
     Rectangle {
@@ -316,7 +340,7 @@ component Member inherits Rectangle {
     height: 66px;
     background: body.has-hover ? C.raised : C.panel;
     border-width: 1px;
-    border-color: root.on ? #2b3a5c : C.line;
+    border-color: root.on ? C.edge-on : C.line;
     body := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.opened(); }
@@ -391,7 +415,7 @@ export component MainWindow inherits Window {
     in-out property <int> tab; // 0 story, 1 servers, 2 squad
     property <bool> picking;
     property <bool> split-view;
-    property <color> tone: mood == 0 ? #ff5564 : mood == 4 ? #8b93a7 : mood == 5 ? C.warn : C.blue;
+    property <color> tone: mood == 0 ? C.off : mood == 4 ? C.idle : mood == 5 ? C.warn : C.blue;
 
     callback toggle();
     callback login(string);
@@ -423,7 +447,7 @@ export component MainWindow inherits Window {
         y: p.y * 1px;
         width: 6px;
         height: 6px;
-        background: #0f1b35;
+        background: C.dot;
     }
 
     // Own title bar: the wordmark doubles as the drag handle.
@@ -457,7 +481,7 @@ export component MainWindow inherits Window {
                 y: p.y * 3px;
                 width: 4px;
                 height: 3px;
-                background: p.y < 2 ? #c4d9ff : p.y < 5 ? C.blue : #24488f;
+                background: p.y < 2 ? C.shine : p.y < 5 ? C.blue : C.shade;
             }
         }
         // Minimise
@@ -545,8 +569,8 @@ export component MainWindow inherits Window {
                 tone: root.tone;
                 tag: root.tag;
                 has-button: root.update-ready;
-                tag-tone: root.mood == 0 ? #ff7a86 : root.mood == 4 ? #c4cad8 : root.mood == 5 ? C.warn : #8fb6ff;
-                background: root.mood == 0 ? #1a0b12 : root.mood == 4 ? #141821 : root.mood == 5 ? #1c1408 : #0a1734;
+                tag-tone: root.mood == 0 ? C.off-tag : root.mood == 4 ? C.idle-tag : root.mood == 5 ? C.warn : C.soft;
+                background: root.mood == 0 ? C.off-bg : root.mood == 4 ? C.idle-bg : root.mood == 5 ? #1c1408 : C.on-bg;
                 if root.update-ready: Button {
                     x: parent.width - 148px;
                     y: 8px;
@@ -790,7 +814,7 @@ export component MainWindow inherits Window {
                 spacing: 6px;
                 padding-right: 14px;
                 Member {
-                    art: self.on ? @image-url("../assets/story/bouncer.png") : @image-url("../assets/story/bouncer_zz.png");
+                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/bouncer.png") : @image-url("../assets/story/bouncer.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/bouncer_zz.png") : @image-url("../assets/story/bouncer_zz.png"));
                     name: "BOUNCER";
                     job: "Kill switch: no VPN, no entry";
                     on: root.kill-switch;
@@ -798,7 +822,7 @@ export component MainWindow inherits Window {
                     opened => { root.set-option("kill-switch", !self.on); }
                 }
                 Member {
-                    art: self.on ? @image-url("../assets/story/plumber.png") : @image-url("../assets/story/plumber_zz.png");
+                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/plumber.png") : @image-url("../assets/story/plumber.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/plumber_zz.png") : @image-url("../assets/story/plumber_zz.png"));
                     name: "PLUMBER";
                     job: "Leak protection: plugs DNS and IPv6";
                     on: root.leak-protection;
@@ -806,7 +830,7 @@ export component MainWindow inherits Window {
                     opened => { root.set-option("leak-protection", !self.on); }
                 }
                 Member {
-                    art: self.on ? @image-url("../assets/story/twins.png") : @image-url("../assets/story/twins_zz.png");
+                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/twins.png") : @image-url("../assets/story/twins.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/twins_zz.png") : @image-url("../assets/story/twins_zz.png"));
                     name: "TWINS";
                     job: "Split tunnel: " + root.split-apps.length + (root.split-apps.length == 1 ? " app goes around >" : " apps go around >");
                     on: root.split-enabled;
@@ -814,7 +838,7 @@ export component MainWindow inherits Window {
                     opened => { root.split-view = true; }
                 }
                 Member {
-                    art: self.on ? @image-url("../assets/story/translator.png") : @image-url("../assets/story/translator_zz.png");
+                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/translator.png") : @image-url("../assets/story/translator.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/translator_zz.png") : @image-url("../assets/story/translator_zz.png"));
                     name: "TRANSLATOR";
                     job: self.on ? "Custom DNS: your own servers" : "Custom DNS: asleep... zz";
                     on: root.custom-dns-on;
@@ -838,6 +862,7 @@ export component MainWindow inherits Window {
                 Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 Toggle { title: "Block until connected"; hint: "No internet from start-up until the VPN is up"; on: root.boot-block; flipped(v) => { root.set-option("boot-block", v); } }
+                Toggle { title: "Vinyl style"; hint: "Her other look, on worn records"; on: C.vinyl; flipped(v) => { root.set-option("vinyl", v); } }
                 Toggle { title: "Quiet Mini"; hint: "No speech bubbles or notifications"; on: root.quiet; flipped(v) => { root.set-option("quiet", v); } }
                 HorizontalLayout {
                     spacing: 6px;

@@ -1,7 +1,14 @@
 #!/bin/sh
 # Theme plus the full concept: bar widgets, brackets, meters and fastfetch.
 # Undo with uninstall.sh. Safe to run again.
+# With --vinyl, everything wears the Vinyl style: the other Mini and worn records.
 set -e
+vinyl=
+case "${1-}" in
+  "") ;;
+  --vinyl) vinyl=1 ;;
+  *) echo "Unknown option: $1 (only --vinyl)" >&2; exit 1 ;;
+esac
 cfg="$HOME/.config/omarchy"
 save="$cfg/mininord-backup"
 command -v omarchy >/dev/null || { echo "Omarchy 4 is required" >&2; exit 1; }
@@ -17,7 +24,7 @@ case "$0" in
     ;;
 esac
 
-sh "$full/../install.sh"
+sh "$full/../install.sh" ${vinyl:+--vinyl}
 
 mkdir -p "$save" "$cfg/plugins" "$HOME/.config/fastfetch"
 [ -f "$cfg/shell.json" ] || cp "${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json" "$cfg/shell.json"
@@ -25,6 +32,7 @@ mkdir -p "$save" "$cfg/plugins" "$HOME/.config/fastfetch"
 
 rm -rf "$cfg/plugins/mininord.chat/Sprite.qml" "$cfg/plugins/mininord.desk/mini-on.png" "$cfg/plugins/mininord.desk/mini-off.png"
 cp -r "$full"/plugins/. "$cfg/plugins/"
+[ -z "$vinyl" ] || cp -r "$full"/vinyl/plugins/. "$cfg/plugins/"
 omarchy-shell shell rescanPlugins >/dev/null || true
 
 # Editable copies of built-ins, so Omarchy's own files are never touched.
@@ -54,6 +62,15 @@ cp "$full/fastfetch/config.jsonc" "$ff/config.jsonc"
 cp "$full/fastfetch/mininord.png" "$full/fastfetch/greet.sh" "$ff/"
 rm -f "$ff/mininord.ans"
 mv "$ff/greet.sh" "$ff/mininord-greet.sh"
+[ -z "$vinyl" ] || cp "$full/vinyl/fastfetch/config.jsonc" "$full/vinyl/fastfetch/mininord.png" "$ff/"
+
+# The VPN app follows: it reads this file while it runs.
+if [ -n "$vinyl" ]; then
+  mkdir -p "$HOME/MiniNord"
+  echo vinyl >"$HOME/MiniNord/style"
+else
+  rm -f "$HOME/MiniNord/style"
+fi
 
 # Show her when a terminal opens.
 line='[ -f ~/.config/fastfetch/mininord-greet.sh ] && . ~/.config/fastfetch/mininord-greet.sh # mininord'

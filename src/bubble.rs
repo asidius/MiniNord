@@ -1,6 +1,6 @@
 //! The mascot's pixel speech bubble, drawn into a plain RGBA buffer so it can be
 //! checked anywhere. `win::bubble` and `linux::bubble` put it on screen.
-use crate::icon::Mood;
+use crate::icon::{self, Mood};
 
 pub const W: usize = 356;
 pub const H: usize = 132;
@@ -12,9 +12,18 @@ const HAPPY: &[u8] = include_bytes!("../assets/mascot.rgba");
 // Cut from the drawings in assets/faces by tools/faces.py.
 const WORRIED: &[u8] = include_bytes!("../assets/mascot_worried.rgba");
 const SAD: &[u8] = include_bytes!("../assets/mascot_sad.rgba");
+// The Vinyl style's three, cut by tools/vinyl.py.
+const VINYL_FACES: [&[u8]; 3] = [
+    include_bytes!("../assets/vinyl/mascot.rgba"),
+    include_bytes!("../assets/vinyl/mascot_worried.rgba"),
+    include_bytes!("../assets/vinyl/mascot_sad.rgba"),
+];
 
-const BG: [u8; 3] = [11, 15, 26];
-const TEXT: [u8; 3] = [232, 238, 252];
+
+/// The bubble's fill and lettering.
+fn paper() -> ([u8; 3], [u8; 3]) {
+    if icon::vinyl() { ([11, 11, 11], [224, 216, 205]) } else { ([11, 15, 26], [232, 238, 252]) }
+}
 
 /// What she might say. Each saying is up to four lines of 18 letters.
 pub fn sayings(mood: Mood) -> &'static [&'static [&'static str]] {
@@ -140,27 +149,29 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
     let mood = if news { Mood::Secured } else { mood };
     let mut c = Canvas(vec![0; W * H * 4]);
     let accent = mood.colour();
+    let (bg, ink) = paper();
     let (bx, by) = (8, if below { 20 } else { 8 });
     let tail_x = tail_x.clamp(bx + 24, bx + BODY_W - 24);
 
     c.rounded(bx, by, BODY_W, BODY_H, accent);
-    c.rounded(bx + 4, by + 4, BODY_W - 8, BODY_H - 8, BG);
+    c.rounded(bx + 4, by + 4, BODY_W - 8, BODY_H - 8, bg);
     for step in 0..3 {
         let half = 12 - step * 4;
         let y = if below { by - 4 - step * 4 } else { by + BODY_H + step * 4 };
         c.rect(tail_x - half - 4, y, half * 2 + 8, 4, accent);
         let inner = if below { y + 4 } else { y - 4 };
-        c.rect(tail_x - half, inner, half * 2, 4, BG);
+        c.rect(tail_x - half, inner, half * 2, 4, bg);
     }
 
     // Mascot: bobs gently, and shakes now and then when unprotected.
     let bob = [0, 0, 2, 2][(t / 260 % 4) as usize];
     let shake = if matches!(mood, Mood::Off | Mood::Retry) && t % 3000 > 2600 { [-2, 2][(t / 60 % 2) as usize] } else { 0 };
     let (mx, my) = (bx + 14 + shake, by + 11 + bob);
+    let [happy, worried, sad] = if icon::vinyl() { VINYL_FACES } else { [HAPPY, WORRIED, SAD] };
     let face = match mood {
-        Mood::Off | Mood::Retry => WORRIED,
-        Mood::NoNet => SAD,
-        _ => HAPPY,
+        Mood::Off | Mood::Retry => worried,
+        Mood::NoNet => sad,
+        _ => happy,
     };
     for (i, p) in face.chunks_exact(4).enumerate() {
         if p[3] > 127 {
@@ -177,7 +188,7 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
             for (row, bits) in g.iter().enumerate() {
                 for col in 0..5 {
                     if bits & (16 >> col) != 0 {
-                        c.rect(bx + 108 + k as i32 * 12 + col * 2, top + n as i32 * 22 + row as i32 * 2, 2, 2, TEXT);
+                        c.rect(bx + 108 + k as i32 * 12 + col * 2, top + n as i32 * 22 + row as i32 * 2, 2, 2, ink);
                     }
                 }
             }
@@ -203,8 +214,8 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
         Mood::Secured => {
             for (n, (x, y)) in [(right + 4, by + 16), (right - 14, low), (mx + 76, by + 12)].into_iter().enumerate() {
                 let r = [2, 4, 6, 4][((t / 200 + n as u64) % 4) as usize];
-                c.rect(x - r, y, r * 2 + 2, 2, TEXT);
-                c.rect(x, y - r, 2, r * 2 + 2, TEXT);
+                c.rect(x - r, y, r * 2 + 2, 2, ink);
+                c.rect(x, y - r, 2, r * 2 + 2, ink);
             }
         }
         _ => {}

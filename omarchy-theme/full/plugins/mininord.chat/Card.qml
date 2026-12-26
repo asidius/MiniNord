@@ -7,6 +7,7 @@ Rectangle {
   color: t.panel
   border.color: t.line
   MouseArea { anchors.fill: parent }
+  Image { anchors { fill: parent; margins: 1 } source: t.wear; fillMode: Image.Tile; visible: t.wear !== "" }
   Repeater {
     model: 4
     delegate: Item {

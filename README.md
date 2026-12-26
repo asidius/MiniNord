@@ -113,6 +113,19 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
 ```
 
+### Vinyl style
+
+Mini's other look: brown hair, autumn eyes, tanned skin, on worn records.
+
+![Vinyl style](omarchy-theme/vinyl/preview.png)
+
+```sh
+# Full, in Vinyl
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh -s -- --vinyl
+```
+
+`sh -s -- --vinyl` also works on the theme-only line. In the app (Windows and Arch), switch it under **Squad > Vinyl style**; the full Omarchy install sets this for you. Run an installer without `--vinyl` to go back.
+
 <details>
 <summary><b>Everything in each version, and how to undo</b></summary>
 
@@ -230,7 +243,7 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 
 From a clone on Arch: `cd linux && makepkg -si`.
 
-Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts.
+Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts; `tools/vinyl.py` then `tools/vinyl_theme.py` build the Vinyl style.
 
 **Third-party files** (`vendor/`, `assets/fonts/`)
 

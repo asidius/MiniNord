@@ -2,6 +2,22 @@
 
 Omarchy 4. Two versions; the top bar is the main difference.
 
+## Vinyl style
+
+Add `--vinyl` to either version for Mini's other look: brown hair, autumn eyes, tanned skin, on worn records.
+
+![Vinyl style](vinyl/preview.png)
+
+```sh
+# Full
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh -s -- --vinyl
+
+# Theme only
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh -s -- --vinyl
+```
+
+The full version also switches the MiniNord app to Vinyl (needs app 1.0.4 or newer). Run without `--vinyl` to go back.
+
 ## Theme only
 
 Omarchy's own bar, recoloured.

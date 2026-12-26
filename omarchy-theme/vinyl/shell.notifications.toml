@@ -1,0 +1,7 @@
+[notifications]
+background       = "#0b0b0b"
+background-alpha = 1.0
+text             = "#e0d8cd"
+border           = "#d3cabf"
+border-alpha     = 1.0
+countdown        = "#d3cabf"

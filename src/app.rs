@@ -347,6 +347,11 @@ impl App {
 
     /// Once a second.
     fn second(&mut self) {
+        // The Omarchy installer changes the look while we run.
+        let vinyl = config::load_vinyl();
+        if vinyl != crate::icon::vinyl() {
+            self.restyle(vinyl);
+        }
         if let Some(until) = self.paused {
             if SystemTime::now() >= until {
                 self.resume();
@@ -695,6 +700,10 @@ impl App {
                 self.tray.set_quiet(on);
                 self.change(false, |s| s.quiet = on)
             }
+            "vinyl" => {
+                config::save_vinyl(on);
+                self.restyle(on);
+            }
             "custom-dns" => self.change(true, |s| s.custom_dns_on = on),
             _ => {}
         }
@@ -860,6 +869,16 @@ impl App {
         }
     }
 
+    /// Put a look on everything: the window, the tray icon and her bubbles.
+    fn restyle(&mut self, vinyl: bool) {
+        crate::icon::set_vinyl(vinyl);
+        if let Some(w) = &self.window {
+            dress(w);
+        }
+        self.tray.reload_icons();
+        self.refresh();
+    }
+
     fn show(&mut self) {
         if self.window.is_none() {
             match build_window() {
@@ -1004,13 +1023,20 @@ fn watch_internet(id: u64) {
     });
 }
 
+fn dress(w: &MainWindow) {
+    let vinyl = crate::icon::vinyl();
+    let face: &[u8] = if vinyl { include_bytes!("../assets/vinyl/mascot.rgba") } else { include_bytes!("../assets/mascot.rgba") };
+    let pixels = slint::SharedPixelBuffer::clone_from_slice(face, 80, 80);
+    w.set_mascot(slint::Image::from_rgba8(pixels));
+    w.global::<C>().set_vinyl(vinyl);
+}
+
 fn build_window() -> Result<MainWindow, slint::PlatformError> {
     let w = MainWindow::new()?;
     #[cfg(target_os = "linux")]
     let _ = slint::set_xdg_app_id("mininord");
-    let pixels = slint::SharedPixelBuffer::clone_from_slice(include_bytes!("../assets/mascot.rgba"), 80, 80);
     w.set_linux(cfg!(target_os = "linux"));
-    w.set_mascot(slint::Image::from_rgba8(pixels));
+    dress(&w);
     w.on_toggle(|| with(App::toggle));
     let face = w.global::<Mini>();
     face.on_hovered(|pose, x, y| {
@@ -1158,6 +1184,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     slint::BackendSelector::new().select()?;
     let (tx, rx) = channel();
     let worker = std::thread::spawn(move || platform::run_engine(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
+    crate::icon::set_vinyl(config::load_vinyl());
     let tray = Tray::new(|event| {
         // Can't wait for the event loop: Windows kills us once this returns.
         #[cfg(windows)]

@@ -1,4 +1,22 @@
 //! The app's own tray icon, plus recolouring for a logo the user picks.
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The Vinyl style: another look for her, the window, the tray and the bubbles.
+static VINYL: AtomicBool = AtomicBool::new(false);
+
+pub fn vinyl() -> bool {
+    VINYL.load(Ordering::Relaxed)
+}
+
+pub fn set_vinyl(on: bool) {
+    VINYL.store(on, Ordering::Relaxed);
+}
+
+/// Connected, grey and off again, in Vinyl's warmer tones.
+const AMBER: [u8; 3] = [0xd9, 0x9b, 0x52];
+const ASH: [u8; 3] = [0x9a, 0x94, 0x8a];
+const RUST: [u8; 3] = [0xcf, 0x5a, 0x4c];
+
 pub const BLUE: [u8; 3] = [0x46, 0x87, 0xff];
 pub const GREY: [u8; 3] = [0x8b, 0x91, 0x9d];
 pub const RED: [u8; 3] = [0xff, 0x4e, 0x60];
@@ -21,10 +39,11 @@ pub enum Mood {
 
 impl Mood {
     pub fn colour(self) -> [u8; 3] {
+        let [off, grey, on] = if vinyl() { [RUST, ASH, AMBER] } else { [RED, GREY, BLUE] };
         match self {
-            Mood::Off | Mood::Retry | Mood::Busy => RED,
-            Mood::NoNet | Mood::Checking => GREY,
-            Mood::Secured => BLUE,
+            Mood::Off | Mood::Retry | Mood::Busy => off,
+            Mood::NoNet | Mood::Checking => grey,
+            Mood::Secured => on,
         }
     }
 }
@@ -52,6 +71,15 @@ const SPRITE: [&[u8; 16]; 16] = [
 fn colour(c: u8, mood: Mood) -> Option<[u8; 3]> {
     if b"oBi".contains(&c) {
         return Some(mood.colour());
+    }
+    if vinyl() {
+        // Dark brown hair, tan skin, autumn eyes.
+        match c {
+            b'n' => return Some([58, 34, 22]),
+            b's' => return Some([213, 156, 108]),
+            b'e' => return Some([74, 34, 10]),
+            _ => {}
+        }
     }
     Some(match c {
         b'n' => [30, 42, 74],

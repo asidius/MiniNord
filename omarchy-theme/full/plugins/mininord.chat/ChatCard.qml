@@ -25,8 +25,15 @@ Card {
     color: c.bg
     border.color: c.line
     clip: true
+    Image {
+      anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter }
+      width: 190; height: 190
+      source: c.record
+      visible: c.record !== ""
+      smooth: true; mipmap: true
+    }
     Repeater {
-      model: 26
+      model: c.record === "" ? 26 : 0
       delegate: Rectangle {
         required property int index
         readonly property bool east: index % 2 === 1

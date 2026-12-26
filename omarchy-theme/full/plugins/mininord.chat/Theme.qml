@@ -10,5 +10,8 @@ QtObject {
   readonly property color blue: "#4687ff"
   readonly property color tint: "#0d1a33"
   readonly property color warn: "#e0a84a"
+  // Textures, set by the Vinyl style.
+  readonly property string wear: ""
+  readonly property string record: ""
   readonly property string font: "JetBrainsMono Nerd Font"
 }
