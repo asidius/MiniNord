@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Build the Vinyl style's art from its two sheets, both already on a clear
-background: parts_source.webp (one face, 17 expressions) and squad_source.webp.
+"""Build a style's art from its two sheets, both already on a clear background:
+parts_source.webp (one face, 17 expressions) and squad_source.webp.
 
-Writes assets/vinyl/: the four story poses, the face parts and patches the app
+Writes assets/<style>/: the four story poses, the face parts and patches the app
 lays over them (same names and coordinates as assets/mini), the bubble faces,
-and her squad. Needs Pillow, numpy and opencv.
-Run from the repo root: python3 tools/vinyl.py
+her squad and the app icon. Needs Pillow, numpy and opencv.
+Run from the repo root: python3 tools/style.py vinyl|gruvbox
+(Gruvbox's sheets come from tools/gruvbox_sheets.py.)
 """
+import sys
 from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
-OUT = ASSETS / "vinyl"
+STYLE = sys.argv[1]
+GRUVBOX = STYLE == "gruvbox"
+OUT = ASSETS / STYLE
+for d in ("mini", "story"):
+    (OUT / d).mkdir(exist_ok=True)
 # As in assets/mini/make_parts.py: shared face coordinates and each pose's anchor.
 BOX = (100, 100, 220, 170)
 CANON = (209.5, 178)
@@ -21,23 +27,32 @@ POSE = {"secured": (209.9, 201, 1.2), "worried": (209.8, 194, 1.22),
         "sad": (209.8, 195, 1.22), "transform": (209.9, 201, 1.2)}
 PATCH = (100, 130, 220, 160)
 # The connecting pose is its own drawing, so it has its own anchor. main.slint
-# holds the same numbers.
-TRANSFORM = (208.2, 177.2, 1.06)
+# holds the same numbers, printed at the end of a run.
 
 SHEET = np.array(Image.open(OUT / "parts_source.webp").convert("RGBA"))
-K = SHEET.shape[1] / 2576   # the measurements below are for a 2576 px sheet
-W, H = round(380 * K), round(381 * K)
-EYES = (round(192 * K), round(180 * K))   # between the eyes, inside a cell
-SCALE = 1.148 * K           # sheet pixels per shared face pixel
+if GRUVBOX:
+    K = 79 / 88             # her eyes are 79 px apart, Vinyl's 88 at K = 1
+    W, H = 380, 362
+    EYES = (189, 169)       # between the eyes, inside a cell
+    SCALE = 1.1             # sheet pixels per shared face pixel
+    CELL_X, CELL_Y = [390 * i for i in range(6)], [370 * i for i in range(3)]
+else:
+    K = SHEET.shape[1] / 2576   # the measurements below are for a 2576 px sheet
+    W, H = round(380 * K), round(381 * K)
+    EYES = (round(192 * K), round(180 * K))
+    SCALE = 1.148 * K
+    CELL_X = [round(x * K) for x in (43, 465, 887, 1310, 1731, 2153)]
+    CELL_Y = [round(y * K) for y in (44, 516, 988)]
 PAD = 30
 
 
 def cell_rgba(n):
     col, row = (n - 1) % 6, (n - 1) // 6
-    x, y = [43, 465, 887, 1310, 1731, 2153][col], [44, 516, 988][row]
-    x, y = round(x * K), round(y * K)
+    x, y = CELL_X[col], CELL_Y[row]
     c = SHEET[y:y + H, x:x + W].copy()
     # Drop the sheet's blue frame lines: she is all warm tones, the frame is not.
+    if GRUVBOX:
+        return cv2.copyMakeBorder(c, PAD, PAD, PAD, PAD, cv2.BORDER_CONSTANT, value=(0, 0, 0, 0))
     edge = np.ones(c.shape[:2], bool)
     edge[9:-9, 9:-9] = False
     c[edge & (c[..., 2].astype(int) - c[..., 0] > 6)] = 0
@@ -137,34 +152,56 @@ PARTS["mouth_art_small"] = PARTS["mouth_small"]
 PARTS["fx_blush"] = feature(14, box(-75, 16, 75, 40), lo=18)
 
 
-def coloured(n, region, keep):
-    c = aligned(n)
-    hsv = cv2.cvtColor(c, cv2.COLOR_RGB2HSV)
-    return to_parts(c, changed(c, region, 40, 6) & keep(hsv))
+def differs(n, ref, region, smallest=6):
+    """Where cell n differs from cell ref."""
+    mask = (np.abs(aligned(n).astype(int) - aligned(ref).astype(int)).max(2) > 40) & region
+    _, lab, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    return mask & (stats[lab, cv2.CC_STAT_AREA] >= smallest)
 
 
-watery = lambda hsv: (hsv[..., 0] > 80) & (hsv[..., 0] < 130) | ((hsv[..., 1] < 40) & (hsv[..., 2] > 225))
-PARTS["fx_tears"] = coloured(16, box(-72, 8, -18, 80) | box(18, 8, 72, 80), watery)
-PARTS["fx_sweat"] = coloured(15, box(40, -75, 100, -5), watery)
+def watery(n):
+    hsv = cv2.cvtColor(aligned(n), cv2.COLOR_RGB2HSV)
+    return (hsv[..., 0] > 80) & (hsv[..., 0] < 130) | ((hsv[..., 1] < 40) & (hsv[..., 2] > 225))
+
+
+sweat_box = box(40, -75, 100, -5)
+tear_box = box(-72, 8, -18, 80) | box(18, 8, 72, 80)
+if GRUVBOX:
+    # All one tone, so tears and sweat are what a cell has that its twin hasn't.
+    sweat = differs(15, 9, sweat_box, 20)
+    tears = differs(16, 2, box(-72, 20, -18, 80) | box(18, 20, 72, 80), 20)
+else:
+    sweat = differs(15, 1, sweat_box) & watery(15)
+    tears = differs(16, 1, tear_box) & watery(16)
+PARTS["fx_tears"] = to_parts(aligned(16), tears)
+PARTS["fx_sweat"] = to_parts(aligned(15), sweat)
 sparkle = np.array(Image.open(ASSETS / "mini/fx_sparkles.png").convert("RGBA"))
 tone = cv2.cvtColor(sparkle[..., :3], cv2.COLOR_RGB2GRAY).astype(float)
 PARTS["fx_sparkles"] = np.dstack([np.interp(tone, [0, 140, 210, 255], stops) for stops in
-                                  ((120, 217, 242, 255), (70, 150, 204, 250), (20, 60, 110, 230))]
+                                  (((184, 250, 251, 255), (120, 189, 241, 250), (20, 47, 199, 230)) if GRUVBOX
+                                   else ((120, 217, 242, 255), (70, 150, 204, 250), (20, 60, 110, 230)))]
                                  + [sparkle[..., 3]]).astype(np.uint8)
 
 # The iris is split off the open eyes so it can follow the cursor.
-hsv = cv2.cvtColor(eyes_open[..., :3], cv2.COLOR_RGB2HSV)
-amber = (eyes_open[..., 3] > 0) & (hsv[..., 0] > 10) & (hsv[..., 0] < 35) & (hsv[..., 1] > 170) & (hsv[..., 2] > 180)
-yy, xx = np.mgrid[:BOX[3], :BOX[2]]
-iris_at = np.zeros(amber.shape, bool)
-for side in (xx < 110, xx >= 110):
-    ys, xs = np.nonzero(amber & side)
-    iris_at |= (((xx - np.median(xs)) / 14.5) ** 2 + ((yy - np.median(ys) + 9) / 19.0) ** 2) <= 1
-iris_at &= eyes_open[..., 3] > 0
+if GRUVBOX:
+    yy, xx = np.mgrid[:BASE.shape[0], :BASE.shape[1]]
+    discs = np.zeros(BASE.shape[:2], bool)
+    for ix in (148, 230):
+        discs |= ((xx - PAD - ix) / 13.0) ** 2 + ((yy - PAD - 171) / 16.5) ** 2 <= 1
+    iris_at = (to_parts(aligned(2), discs)[..., 3] > 0) & (eyes_open[..., 3] > 0)
+else:
+    hsv = cv2.cvtColor(eyes_open[..., :3], cv2.COLOR_RGB2HSV)
+    amber = (eyes_open[..., 3] > 0) & (hsv[..., 0] > 10) & (hsv[..., 0] < 35) & (hsv[..., 1] > 170) & (hsv[..., 2] > 180)
+    yy, xx = np.mgrid[:BOX[3], :BOX[2]]
+    iris_at = np.zeros(amber.shape, bool)
+    for side in (xx < 110, xx >= 110):
+        ys, xs = np.nonzero(amber & side)
+        iris_at |= (((xx - np.median(xs)) / 14.5) ** 2 + ((yy - np.median(ys) + 9) / 19.0) ** 2) <= 1
+    iris_at &= eyes_open[..., 3] > 0
 iris = eyes_open.copy()
 iris[~iris_at, 3] = 0
 white = eyes_open.copy()
-white[iris_at, :3] = (246, 236, 224)
+white[iris_at, :3] = (235, 219, 178) if GRUVBOX else (246, 236, 224)
 PARTS["eyes_white"], PARTS["eyes_iris"] = white, iris
 for name, a in PARTS.items():
     save(f"mini/{name}.png", a)
@@ -174,9 +211,7 @@ def pose_art(n, extra=None):
     img = aligned_rgba(n)
     if extra:
         c = aligned_rgba(extra[0])
-        hsv = cv2.cvtColor(c[..., :3], cv2.COLOR_RGB2HSV)
-        m = changed(on_white(c), extra[1], 40, 6) & extra[2](hsv)
-        m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+        m = cv2.morphologyEx(extra[1].astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
         m &= c[..., 3] > 0
         img[m] = c[m]
     return img
@@ -184,7 +219,7 @@ def pose_art(n, extra=None):
 
 CELLS = {
     "secured": pose_art(6),
-    "worried": pose_art(7, (15, box(40, -75, 100, -5), watery)),
+    "worried": pose_art(7, (15, sweat)),
     "sad": pose_art(16),
 }
 blank = {}
@@ -220,8 +255,11 @@ NAMES = [["magical", "transform", "bouncer", "bouncer_zz", "plumber"],
 def squad(name):
     row = next(i for i, names in enumerate(NAMES) if name in names)
     col = NAMES[row].index(name)
-    k = SQUAD.shape[1] / 2304
-    (y0, y1), (x0, x1) = ROWS[row], COLS[row][col:col + 2]
+    k = 1 if GRUVBOX else SQUAD.shape[1] / 2304
+    if GRUVBOX:
+        (y0, y1), (x0, x1) = (row * 530, row * 530 + 516), (col * 460, col * 460 + 437)
+    else:
+        (y0, y1), (x0, x1) = ROWS[row], COLS[row][col:col + 2]
     c = SQUAD[int(y0 * k):int(y1 * k), int(x0 * k):int(x1 * k)]
     ys, xs = np.nonzero(c[..., 3] > 24)
     return c[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
@@ -249,7 +287,20 @@ save("story/transform.png", art)
 th, tw = squad("transform").shape[:2]
 tk = 420 / max(th, tw)
 left, top = (420 - tw * tk) / 2, 420 - th * tk
-for part, rects in (("eyes", [(143, 190, 196, 216), (234, 190, 290, 216)]), ("mouth", [(194, 241, 238, 258)])):
+if GRUVBOX:
+    # The eye line and mouth of her transforming panel, from the drawing's corner.
+    ys, xs = np.nonzero(SQUAD[0:511, 460:897, 3] > 24)
+    ox, oy = xs.min(), ys.min()
+    between, sep = (223 - 6 - ox, 242 - 6 - oy), 92
+    EYE_HOLES = [(x - ox - 6, 232 - oy - 6, x - ox + 40 - 6, 255 - oy - 6) for x in (156, 248)]
+    MOUTH_HOLE = [(204 - ox - 6, 283 - oy - 6, 242 - ox - 6, 299 - oy - 6)]
+    TRANSFORM = (left + between[0] * tk, top + between[1] * tk, sep * tk / (79 / SCALE))
+else:
+    EYE_HOLES = [(143, 190, 196, 216), (234, 190, 290, 216)]
+    MOUTH_HOLE = [(194, 241, 238, 258)]
+    TRANSFORM = (208.2, 177.2, 1.06)
+print("TRANSFORM", [round(float(v), 2) for v in TRANSFORM])
+for part, rects in (("eyes", EYE_HOLES), ("mouth", MOUTH_HOLE)):
     hole = np.zeros((420, 420), np.uint8)
     for x0, y0, x1, y1 in rects:
         cv2.rectangle(hole, (int(left + x0 * tk), int(top + y0 * tk)), (int(left + x1 * tk), int(top + y1 * tk)), 255, -1)
@@ -302,4 +353,4 @@ for i, pose in enumerate(("sad", "worried")):
     for n in ("eyes_happy", "mouth_smile"):
         c.alpha_composite(place(PARTS[n], pose))
     sheet.alpha_composite(c, ((4 + i) * 420, 3 * 420))
-sheet.convert("RGB").resize((1680, 1120), Image.LANCZOS).save("/tmp/vinyl/check.png")
+sheet.convert("RGB").resize((1680, 1120), Image.LANCZOS).save(f"/tmp/g/check-{STYLE}.png")

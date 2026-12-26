@@ -78,4 +78,4 @@ pub fn running_apps() -> Vec<String> {
     vec![r"C:\Users\me\AppData\Local\Discord\app-1.0\Discord.exe".into(), r"C:\Program Files (x86)\Steam\steam.exe".into()]
 }
 
-pub fn app_icon(_vinyl: bool) {}
+pub fn app_icon(_style: u8) {}

@@ -12,7 +12,12 @@ const HAPPY: &[u8] = include_bytes!("../assets/mascot.rgba");
 // Cut from the drawings in assets/faces by tools/faces.py.
 const WORRIED: &[u8] = include_bytes!("../assets/mascot_worried.rgba");
 const SAD: &[u8] = include_bytes!("../assets/mascot_sad.rgba");
-// The Vinyl style's three, cut by tools/vinyl.py.
+// The other styles' three, cut by tools/style.py.
+const GRUVBOX_FACES: [&[u8]; 3] = [
+    include_bytes!("../assets/gruvbox/mascot.rgba"),
+    include_bytes!("../assets/gruvbox/mascot_worried.rgba"),
+    include_bytes!("../assets/gruvbox/mascot_sad.rgba"),
+];
 const VINYL_FACES: [&[u8]; 3] = [
     include_bytes!("../assets/vinyl/mascot.rgba"),
     include_bytes!("../assets/vinyl/mascot_worried.rgba"),
@@ -22,7 +27,11 @@ const VINYL_FACES: [&[u8]; 3] = [
 
 /// The bubble's fill and lettering.
 fn paper() -> ([u8; 3], [u8; 3]) {
-    if icon::vinyl() { ([11, 11, 11], [224, 216, 205]) } else { ([11, 15, 26], [232, 238, 252]) }
+    match icon::style() {
+        icon::VINYL => ([11, 11, 11], [224, 216, 205]),
+        icon::GRUVBOX => ([29, 32, 33], [235, 219, 178]),
+        _ => ([11, 15, 26], [232, 238, 252]),
+    }
 }
 
 /// What she might say. Each saying is up to four lines of 18 letters.
@@ -167,7 +176,11 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
     let bob = [0, 0, 2, 2][(t / 260 % 4) as usize];
     let shake = if matches!(mood, Mood::Off | Mood::Retry) && t % 3000 > 2600 { [-2, 2][(t / 60 % 2) as usize] } else { 0 };
     let (mx, my) = (bx + 14 + shake, by + 11 + bob);
-    let [happy, worried, sad] = if icon::vinyl() { VINYL_FACES } else { [HAPPY, WORRIED, SAD] };
+    let [happy, worried, sad] = match icon::style() {
+        icon::VINYL => VINYL_FACES,
+        icon::GRUVBOX => GRUVBOX_FACES,
+        _ => [HAPPY, WORRIED, SAD],
+    };
     let face = match mood {
         Mood::Off | Mood::Retry => worried,
         Mood::NoNet => sad,

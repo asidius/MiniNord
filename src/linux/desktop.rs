@@ -205,18 +205,46 @@ pub fn pick_exe() -> Option<String> {
     None
 }
 
-pub fn app_icon(vinyl: bool) {
-    // The launcher, dock and title bars show the icon the package installed. In
-    // Vinyl, a copy of hers in the user's own icon folder takes its place.
-    const VINYL: &[u8] = include_bytes!("../../assets/vinyl/icon.png");
+pub fn app_icon(style: u8) {
     let env = |k| std::env::var_os(k).map(std::path::PathBuf::from);
     let Some(data) = env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))) else { return };
-    let dir = data.join("icons/hicolor/256x256/apps");
-    let file = dir.join("mininord.png");
-    if vinyl {
-        let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, VINYL));
-    } else if std::fs::read(&file).is_ok_and(|b| b == VINYL) {
-        let _ = std::fs::remove_file(&file);
+    write_app_icon(&data, style);
+}
+
+/// The launcher, dock and title bars show the icon the package installed. In another
+/// style, a copy of that one and a launcher entry of the user's own take their place.
+/// Each style has its own file name, because title bars cache an icon by its path.
+fn write_app_icon(data: &std::path::Path, style: u8) {
+    const STYLES: [(&str, &[u8]); 2] = [("vinyl", include_bytes!("../../assets/vinyl/icon.png")), ("gruvbox", include_bytes!("../../assets/gruvbox/icon.png"))];
+    const MARK: &str = "X-MiniNord-Style=";
+    let icons = data.join("icons/hicolor/256x256/apps");
+    let entry = data.join("applications/mininord.desktop");
+    // a launcher entry the user made themselves is left alone
+    let old = std::fs::read_to_string(&entry).ok();
+    let ours = old.as_deref().is_none_or(|t| t.contains(MARK));
+    let chosen = usize::from(style).checked_sub(1).and_then(|i| STYLES.get(i));
+
+    // earlier versions wrote over the plain name
+    let plain = icons.join("mininord.png");
+    if std::fs::read(&plain).is_ok_and(|b| STYLES.iter().any(|(_, icon)| *icon == b.as_slice())) {
+        let _ = std::fs::remove_file(&plain);
+    }
+
+    if let Some((name, icon)) = chosen {
+        let file = icons.join(format!("mininord-{name}.png"));
+        if std::fs::create_dir_all(&icons).and_then(|_| std::fs::write(&file, icon)).is_err() {
+            return;
+        }
+        let text = include_str!("../../linux/mininord.desktop").replace("Icon=mininord", &format!("Icon={}", file.display()));
+        let text = format!("{}\nTryExec=/usr/bin/mininord\n{MARK}{name}\n", text.trim_end());
+        if ours && old.as_deref() != Some(text.as_str()) {
+            // renamed into place: the title bars reread entries when the folder changes
+            let tmp = entry.with_extension("tmp");
+            let _ = entry.parent().map(std::fs::create_dir_all);
+            let _ = std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &entry));
+        }
+    } else if ours && old.is_some() {
+        let _ = std::fs::remove_file(&entry);
     }
 }
 
@@ -245,4 +273,27 @@ pub fn running_apps() -> Vec<String> {
     out.sort_by_key(|p| p.rsplit('/').next().unwrap_or(p).to_lowercase());
     out.dedup();
     out
+}
+
+#[cfg(test)]
+mod icon_tests {
+    #[test]
+    fn style_icon_follows_the_style() {
+        let data = std::env::temp_dir().join(format!("mininord-icon-{}", std::process::id()));
+        let entry = data.join("applications/mininord.desktop");
+        let text = || std::fs::read_to_string(&entry).unwrap_or_default();
+        for (style, name) in [(1, "vinyl"), (2, "gruvbox")] {
+            super::write_app_icon(&data, style);
+            let file = data.join(format!("icons/hicolor/256x256/apps/mininord-{name}.png"));
+            assert!(file.exists() && text().contains(&format!("Icon={}\n", file.display())));
+        }
+        super::write_app_icon(&data, 0);
+        assert!(!entry.exists());
+        std::fs::write(&entry, "[Desktop Entry]\nName=Mine\n").unwrap();
+        for style in [1, 0] {
+            super::write_app_icon(&data, style);
+            assert_eq!(text(), "[Desktop Entry]\nName=Mine\n");
+        }
+        let _ = std::fs::remove_dir_all(&data);
+    }
 }

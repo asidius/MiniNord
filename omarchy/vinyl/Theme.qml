@@ -13,5 +13,7 @@ QtObject {
   // Textures, set by the Vinyl style.
   readonly property string wear: Qt.resolvedUrl("wear.png")
   readonly property string record: Qt.resolvedUrl("record.png")
+  readonly property string card: Qt.resolvedUrl("card.png")
+  readonly property int radius: 6
   readonly property string font: "JetBrainsMono Nerd Font"
 }

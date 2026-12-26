@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""The worn record textures for the app and the Omarchy sprite, and the Vinyl
-copy of the sprite's art and colours.
+"""The worn record textures for a style in the app and the Omarchy sprite, and
+that style's copy of the sprite's art and colours.
 
-Needs Pillow, numpy and opencv. Run after tools/vinyl.py, from the repo root:
-python3 tools/vinyl_sprite.py
+Needs Pillow, numpy and opencv. Run after tools/style.py and tools/worn.py, from the repo root:
+python3 tools/style_sprite.py vinyl|gruvbox
 """
 import shutil
+import sys
 from pathlib import Path
 
 import cv2
@@ -13,11 +14,16 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-ART = ROOT / "assets/vinyl"
+STYLE = sys.argv[1]
+GRUVBOX = STYLE == "gruvbox"
+ART = ROOT / "assets" / STYLE
 rng = np.random.default_rng(33)
 
-CREAM = (211, 202, 191)
-BLACK = (6, 6, 6)
+CREAM = (235, 219, 178) if GRUVBOX else (211, 202, 191)
+BLACK = (29, 32, 33) if GRUVBOX else (6, 6, 6)
+# The record's paper label and its ring.
+LABEL, RIM, RING = (((215, 153, 33), (124, 111, 100), (124, 111, 100)) if GRUVBOX
+                    else ((190, 180, 164), (98, 90, 77), (120, 110, 95)))
 
 
 def noise(w, h, grid):
@@ -57,8 +63,8 @@ def record(size, label=None, wear=1.0):
     pen = ImageDraw.Draw(out)
     lr = s * 0.17
     if label is None:
-        pen.ellipse((c - lr, c - lr, c + lr, c + lr), fill=(190, 180, 164, 255), outline=(98, 90, 77, 255), width=max(2, s // 200))
-        pen.ellipse((c - lr * 0.62, c - lr * 0.62, c + lr * 0.62, c + lr * 0.62), outline=(120, 110, 95, 255), width=max(1, s // 300))
+        pen.ellipse((c - lr, c - lr, c + lr, c + lr), fill=(*LABEL, 255), outline=(*RIM, 255), width=max(2, s // 200))
+        pen.ellipse((c - lr * 0.62, c - lr * 0.62, c + lr * 0.62, c + lr * 0.62), outline=(*RING, 255), width=max(1, s // 300))
         pen.ellipse((c - lr * 0.09, c - lr * 0.09, c + lr * 0.09, c + lr * 0.09), fill=(*BLACK, 255))
     return out.resize((size, size), Image.LANCZOS)
 
@@ -86,6 +92,9 @@ def sleeve(w, h, ring=None, strength=1.0):
 
 
 TONES = {
+    "4687ff": "ebdbb2", "05070b": "161819", "090c13": "1d2021", "0e1320": "282828", "182135": "3c3836",
+    "0d1a33": "3c3836", "c8d3ee": "ebdbb2", "6b7899": "a89984", "ebf2fe": "fbf1c7",
+} if GRUVBOX else {
     "4687ff": "d3cabf", "05070b": "060606", "090c13": "0b0b0b", "0e1320": "121211", "182135": "2c2a26",
     "0d1a33": "23221f", "c8d3ee": "e0d8cd", "6b7899": "9a948a", "ebf2fe": "f2ece2",
 }
@@ -98,14 +107,16 @@ def retone(text):
 
 
 def plugin_files():
-    chat = ROOT / "omarchy/vinyl"
+    chat = ROOT / "omarchy" / STYLE
     (chat / "art").mkdir(parents=True, exist_ok=True)
     for theirs, ours in (("happy", "secured"), ("magic", "transform"), ("sad", "sad"), ("worried", "worried")):
         shutil.copyfile(ART / f"story/{ours}.png", chat / f"art/{theirs}.png")
 
     qml = retone((ROOT / "omarchy/plugin/Theme.qml").read_text())
-    qml = qml.replace("#e0a84a", "#d0ab70").replace('wear: ""', 'wear: Qt.resolvedUrl("wear.png")') \
-             .replace('record: ""', 'record: Qt.resolvedUrl("record.png")')
+    qml = qml.replace("#e0a84a", "#d79921" if GRUVBOX else "#d0ab70").replace('wear: ""', 'wear: Qt.resolvedUrl("wear.png")') \
+             .replace('record: ""', 'record: Qt.resolvedUrl("record.png")') \
+             .replace('card: ""', 'card: Qt.resolvedUrl("card.png")').replace("radius: 0", "radius: 6")
+    shutil.copyfile(ART / "card.png", chat / "card.png")
     (chat / "Theme.qml").write_text(qml)
 
     # Worn card for the panels, and a record to stand in front of.

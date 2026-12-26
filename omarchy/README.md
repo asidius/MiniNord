@@ -11,9 +11,12 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/insta
 
 # Vinyl style: brown hair, autumn eyes, on worn records
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/install.sh | sh -s -- --vinyl
+
+# Gruvbox style: ink drawing in Gruvbox colours, on worn records
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/install.sh | sh -s -- --gruvbox
 ```
 
-Click her face in the bar, press **Super+Alt+M**, or click the desktop sprite. Right-click the face (or use **Mini Settings** in the launcher) for settings. Works with Shibumi Shell. Run the command again to update.
+Click her face in the bar, press **Super+Alt+M**, or click the desktop sprite. Right-click the face (or use **Mini Settings** in the launcher) for settings. Works with Shibumi Shell. Run the command again to update; `--nord` goes back to the blue look.
 
 **Shibumi V3 side bar:** turn on **Shibumi side bar** in Mini Settings to put her face above the clock. It edits one Shibumi file, so turn it off before updating Shibumi.
 

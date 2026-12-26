@@ -24,6 +24,7 @@ Card {
     x: 12; y: 46; width: parent.width - 24; height: 180
     color: c.bg
     border.color: c.line
+    radius: c.radius
     clip: true
     Image {
       anchors { horizontalCenter: parent.horizontalCenter; verticalCenter: parent.verticalCenter }
@@ -72,6 +73,7 @@ Card {
         height: words.height + 14
         color: parent.mine ? c.tint : c.raised
         border.color: parent.mine ? c.blue : c.line
+        radius: c.radius
         Text {
           id: words
           x: 10; y: 7
@@ -111,6 +113,7 @@ Card {
     height: 38
     color: c.bg
     border.color: input.activeFocus ? c.blue : c.line
+    radius: c.radius
     Text { x: 12; anchors.verticalCenter: parent.verticalCenter; text: ">"; color: c.blue; font.family: c.font; font.pixelSize: 14 }
     TextInput {
       id: input

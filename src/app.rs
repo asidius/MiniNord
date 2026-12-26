@@ -348,9 +348,9 @@ impl App {
     /// Once a second.
     fn second(&mut self) {
         // The Omarchy installer changes the look while we run.
-        let vinyl = config::load_vinyl();
-        if vinyl != crate::icon::vinyl() {
-            self.restyle(vinyl);
+        let style = config::load_style();
+        if style != crate::icon::style() {
+            self.restyle(style);
         }
         if let Some(until) = self.paused {
             if SystemTime::now() >= until {
@@ -700,9 +700,10 @@ impl App {
                 self.tray.set_quiet(on);
                 self.change(false, |s| s.quiet = on)
             }
-            "vinyl" => {
-                config::save_vinyl(on);
-                self.restyle(on);
+            "style0" | "style1" | "style2" => {
+                let style = name.as_bytes()[5] - b'0';
+                config::save_style(style);
+                self.restyle(style);
             }
             "custom-dns" => self.change(true, |s| s.custom_dns_on = on),
             _ => {}
@@ -870,9 +871,9 @@ impl App {
     }
 
     /// Put a look on everything: the window, the tray icon and her bubbles.
-    fn restyle(&mut self, vinyl: bool) {
-        crate::icon::set_vinyl(vinyl);
-        platform::app_icon(vinyl);
+    fn restyle(&mut self, style: u8) {
+        crate::icon::set_style(style);
+        platform::app_icon(style);
         if let Some(w) = &self.window {
             dress(w);
         }
@@ -1025,11 +1026,15 @@ fn watch_internet(id: u64) {
 }
 
 fn dress(w: &MainWindow) {
-    let vinyl = crate::icon::vinyl();
-    let face: &[u8] = if vinyl { include_bytes!("../assets/vinyl/mascot.rgba") } else { include_bytes!("../assets/mascot.rgba") };
+    let style = crate::icon::style();
+    let face: &[u8] = match style {
+        crate::icon::VINYL => include_bytes!("../assets/vinyl/mascot.rgba"),
+        crate::icon::GRUVBOX => include_bytes!("../assets/gruvbox/mascot.rgba"),
+        _ => include_bytes!("../assets/mascot.rgba"),
+    };
     let pixels = slint::SharedPixelBuffer::clone_from_slice(face, 80, 80);
     w.set_mascot(slint::Image::from_rgba8(pixels));
-    w.global::<C>().set_vinyl(vinyl);
+    w.global::<C>().set_style(style.into());
 }
 
 fn build_window() -> Result<MainWindow, slint::PlatformError> {
@@ -1185,8 +1190,8 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     slint::BackendSelector::new().select()?;
     let (tx, rx) = channel();
     let worker = std::thread::spawn(move || platform::run_engine(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
-    crate::icon::set_vinyl(config::load_vinyl());
-    platform::app_icon(config::load_vinyl());
+    crate::icon::set_style(config::load_style());
+    platform::app_icon(config::load_style());
     let tray = Tray::new(|event| {
         // Can't wait for the event loop: Windows kills us once this returns.
         #[cfg(windows)]

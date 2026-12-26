@@ -155,16 +155,23 @@ pub fn save(s: &Settings) {
 
 /// The look is kept in a file of its own, in the user's folder, so the Omarchy
 /// theme's installer can change it too.
-pub fn load_vinyl() -> bool {
-    std::fs::read_to_string(dir().join("style")).is_ok_and(|s| s.trim() == "vinyl")
+pub fn load_style() -> u8 {
+    match std::fs::read_to_string(dir().join("style")).as_deref().map(str::trim) {
+        Ok("vinyl") => crate::icon::VINYL,
+        Ok("gruvbox") => crate::icon::GRUVBOX,
+        _ => crate::icon::NORD,
+    }
 }
 
-pub fn save_vinyl(on: bool) {
-    if on {
-        let _ = write("style", b"vinyl\n");
-    } else {
-        let _ = std::fs::remove_file(dir().join("style"));
-    }
+pub fn save_style(style: u8) {
+    let _ = match style {
+        crate::icon::VINYL => write("style", b"vinyl\n"),
+        crate::icon::GRUVBOX => write("style", b"gruvbox\n"),
+        _ => {
+            let _ = std::fs::remove_file(dir().join("style"));
+            Ok(())
+        }
+    };
 }
 
 pub fn load_countries() -> Vec<Country> {

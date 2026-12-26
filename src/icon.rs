@@ -1,21 +1,29 @@
 //! The app's own tray icon, plus recolouring for a logo the user picks.
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
-/// The Vinyl style: another look for her, the window, the tray and the bubbles.
-static VINYL: AtomicBool = AtomicBool::new(false);
+/// The look of her, the window, the tray and the bubbles.
+pub const NORD: u8 = 0;
+pub const VINYL: u8 = 1;
+pub const GRUVBOX: u8 = 2;
+static STYLE: AtomicU8 = AtomicU8::new(NORD);
 
-pub fn vinyl() -> bool {
-    VINYL.load(Ordering::Relaxed)
+pub fn style() -> u8 {
+    STYLE.load(Ordering::Relaxed)
 }
 
-pub fn set_vinyl(on: bool) {
-    VINYL.store(on, Ordering::Relaxed);
+pub fn set_style(style: u8) {
+    STYLE.store(style, Ordering::Relaxed);
 }
 
 /// Connected, grey and off again, in Vinyl's warmer tones.
 const AMBER: [u8; 3] = [0xd9, 0x9b, 0x52];
 const ASH: [u8; 3] = [0x9a, 0x94, 0x8a];
 const RUST: [u8; 3] = [0xcf, 0x5a, 0x4c];
+
+// And in Gruvbox's.
+const GB_GREEN: [u8; 3] = [0xb8, 0xbb, 0x26];
+const GB_GREY: [u8; 3] = [0x92, 0x83, 0x74];
+const GB_RED: [u8; 3] = [0xfb, 0x49, 0x34];
 
 pub const BLUE: [u8; 3] = [0x46, 0x87, 0xff];
 pub const GREY: [u8; 3] = [0x8b, 0x91, 0x9d];
@@ -39,7 +47,11 @@ pub enum Mood {
 
 impl Mood {
     pub fn colour(self) -> [u8; 3] {
-        let [off, grey, on] = if vinyl() { [RUST, ASH, AMBER] } else { [RED, GREY, BLUE] };
+        let [off, grey, on] = match style() {
+            VINYL => [RUST, ASH, AMBER],
+            GRUVBOX => [GB_RED, GB_GREY, GB_GREEN],
+            _ => [RED, GREY, BLUE],
+        };
         match self {
             Mood::Off | Mood::Retry | Mood::Busy => off,
             Mood::NoNet | Mood::Checking => grey,
@@ -72,7 +84,16 @@ fn colour(c: u8, mood: Mood) -> Option<[u8; 3]> {
     if b"oBi".contains(&c) {
         return Some(mood.colour());
     }
-    if vinyl() {
+    if style() == GRUVBOX {
+        // Black hair, cream skin.
+        match c {
+            b'n' => return Some([40, 40, 40]),
+            b's' => return Some([235, 219, 178]),
+            b'e' => return Some([29, 32, 33]),
+            _ => {}
+        }
+    }
+    if style() == VINYL {
         // Dark brown hair, tan skin, autumn eyes.
         match c {
             b'n' => return Some([58, 34, 22]),

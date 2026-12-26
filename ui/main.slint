@@ -8,29 +8,35 @@ export struct Row { title: string, detail: string, kind: int, id: int, default: 
 // Near-black surfaces; the Nord blue is left as it is. The Vinyl style swaps
 // it all for black and aged cream.
 export global C {
-    in property <bool> vinyl;
-    out property <color> bg: vinyl ? #060606 : #05070b;
-    out property <color> panel: vinyl ? #0b0b0b : #090c13;
-    out property <color> raised: vinyl ? #121211 : #0e1320;
-    out property <color> line: vinyl ? #2c2a26 : #182135;
-    out property <color> text: vinyl ? #e0d8cd : #c8d3ee;
-    out property <color> dim: vinyl ? #9a948a : #6b7899;
-    out property <color> blue: vinyl ? #d3cabf : #4687ff;
-    out property <color> tint: vinyl ? #23221f : #0d1a33;
-    out property <color> warn: vinyl ? #d0ab70 : #e0a84a;
-    out property <color> soft: vinyl ? #e4ddd2 : #8fb6ff;
-    out property <color> edge: vinyl ? #3a3732 : #24345c;
-    out property <color> edge-on: vinyl ? #625a4d : #2b3a5c;
-    out property <color> off: vinyl ? #cf6a5f : #ff5564;
-    out property <color> off-tag: vinyl ? #e0877d : #ff7a86;
-    out property <color> off-bg: vinyl ? #170d0b : #1a0b12;
-    out property <color> idle: vinyl ? #9a948a : #8b93a7;
-    out property <color> idle-tag: vinyl ? #cbc1b7 : #c4cad8;
-    out property <color> idle-bg: vinyl ? #151514 : #141821;
-    out property <color> on-bg: vinyl ? #1a1612 : #0a1734;
-    out property <color> dot: vinyl ? #191917 : #0f1b35;
-    out property <color> shine: vinyl ? #f2ece2 : #c4d9ff;
-    out property <color> shade: vinyl ? #625a4d : #24488f;
+    in property <int> style; // 0 Nord, 1 Vinyl, 2 Gruvbox
+    out property <bool> worn: style != 0; // drawn on worn records
+    out property <color> bg: style == 2 ? #161819 : style == 1 ? #060606 : #05070b;
+    out property <color> panel: style == 2 ? #1d2021c4 : style == 1 ? #121211b8 : #090c13;
+    out property <color> raised: style == 2 ? #282828 : style == 1 ? #121211 : #0e1320;
+    out property <color> line: style == 2 ? #3c3836 : style == 1 ? #2c2a26 : #182135;
+    out property <color> text: style == 2 ? #ebdbb2 : style == 1 ? #e0d8cd : #c8d3ee;
+    out property <color> dim: style == 2 ? #a89984 : style == 1 ? #9a948a : #6b7899;
+    out property <color> blue: style == 2 ? #ebdbb2 : style == 1 ? #d3cabf : #4687ff;
+    out property <color> tint: style == 2 ? #3c3836 : style == 1 ? #23221f : #0d1a33;
+    out property <color> warn: style == 2 ? #d79921 : style == 1 ? #d0ab70 : #e0a84a;
+    out property <color> soft: style == 2 ? #fbf1c7 : style == 1 ? #e4ddd2 : #8fb6ff;
+    out property <color> edge: style == 2 ? #504945 : style == 1 ? #3a3732 : #24345c;
+    out property <color> edge-on: style == 2 ? #7c6f64 : style == 1 ? #625a4d : #2b3a5c;
+    out property <color> off: style == 2 ? #fb4934 : style == 1 ? #cf6a5f : #ff5564;
+    out property <color> off-tag: style == 2 ? #fb7563 : style == 1 ? #e0877d : #ff7a86;
+    out property <color> off-bg: style == 2 ? #2a1c1b : style == 1 ? #170d0b : #1a0b12;
+    out property <color> idle: style == 2 ? #928374 : style == 1 ? #9a948a : #8b93a7;
+    out property <color> idle-tag: style == 2 ? #d5c4a1 : style == 1 ? #cbc1b7 : #c4cad8;
+    out property <color> idle-bg: style == 2 ? #262727 : style == 1 ? #151514 : #141821;
+    out property <color> on-bg: style == 2 ? #2b2a1d : style == 1 ? #1a1612 : #0a1734;
+    out property <color> dot: style == 2 ? #2e3030 : style == 1 ? #191917 : #0f1b35;
+    out property <color> shine: style == 2 ? #fbf1c7 : style == 1 ? #f2ece2 : #c4d9ff;
+    out property <color> shade: style == 2 ? #7c6f64 : style == 1 ? #625a4d : #24488f;
+    out property <length> radius: worn ? 6px : 0px;
+    out property <color> main: style == 2 ? #3c3836 : style == 1 ? #2c2a26 : blue;
+    out property <color> main-hover: style == 2 ? #504945 : style == 1 ? #3a3732 : blue.brighter(12%);
+    out property <color> main-line: worn ? edge-on : blue;
+    out property <color> main-text: worn ? text : bg;
 }
 
 component Label inherits Text {
@@ -43,6 +49,16 @@ component Label inherits Text {
 // HUD corner ticks around a panel.
 component Brackets inherits Rectangle {
     in property <color> tone: C.blue;
+    if C.worn: Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        border-width: 1px;
+        border-radius: 4px;
+        border-color: C.soft.with-alpha(0.12);
+    }
+    if !C.worn: Rectangle {
     Rectangle { x: 0; y: 0; width: 12px; height: 2px; background: root.tone; }
     Rectangle { x: 0; y: 0; width: 2px; height: 12px; background: root.tone; }
     Rectangle { x: parent.width - 12px; y: 0; width: 12px; height: 2px; background: root.tone; }
@@ -51,6 +67,7 @@ component Brackets inherits Rectangle {
     Rectangle { x: 0; y: parent.height - 12px; width: 2px; height: 12px; background: root.tone; }
     Rectangle { x: parent.width - 12px; y: parent.height - 2px; width: 12px; height: 2px; background: root.tone; }
     Rectangle { x: parent.width - 2px; y: parent.height - 12px; width: 2px; height: 12px; background: root.tone; }
+    }
 }
 
 component Button inherits Rectangle {
@@ -60,11 +77,12 @@ component Button inherits Rectangle {
     height: 34px;
     min-width: label.preferred-width + 24px;
     border-width: 1px;
-    border-color: primary || ta.has-hover ? C.blue : C.line;
-    background: primary ? (ta.has-hover ? C.blue.brighter(12%) : C.blue) : (ta.has-hover ? C.tint : C.panel);
+    border-radius: C.radius;
+    border-color: primary ? (C.worn && ta.has-hover ? C.blue : C.main-line) : ta.has-hover ? C.blue : C.line;
+    background: primary ? (ta.has-hover ? C.main-hover : C.main) : (ta.has-hover ? C.tint : C.panel);
     label := Label {
         text: root.text;
-        color: root.primary ? C.bg : C.text;
+        color: root.primary ? C.main-text : C.text;
         font-weight: 700;
         horizontal-alignment: center;
     }
@@ -82,6 +100,7 @@ component Input inherits Rectangle {
     callback accepted;
     height: 34px;
     border-width: 1px;
+    border-radius: C.radius;
     border-color: input.has-focus ? C.blue : C.line;
     background: C.panel;
     Label { x: 10px; width: 10px; text: ">"; color: C.blue; font-weight: 700; }
@@ -113,6 +132,7 @@ component Toggle inherits Rectangle {
     height: root.hint == "" ? 42px : 54px;
     background: ta.has-hover ? C.raised : C.panel;
     border-width: 1px;
+    border-radius: C.radius;
     border-color: C.line;
     Label { x: 12px; y: root.hint == "" ? (parent.height - 16px) / 2 : 10px; width: parent.width - 100px; height: 16px; text: root.title; font-weight: 700; }
     Label { x: 12px; y: 29px; width: parent.width - 100px; height: 14px; text: root.hint; color: C.dim; font-size: 10px; }
@@ -122,6 +142,7 @@ component Toggle inherits Rectangle {
         width: 64px;
         height: 24px;
         border-width: 1px;
+        border-radius: C.radius;
         border-color: root.on ? C.blue : C.line;
         background: C.bg;
         Rectangle {
@@ -192,51 +213,52 @@ component Character inherits Rectangle {
     height: self.width;
     property <length> unit: self.width / 420;
     // Where the point between her eyes is, and her size, per pose.
-    // Vinyl's connecting pose is its own drawing (TRANSFORM in tools/vinyl.py).
-    property <bool> own-drawing: C.vinyl && pose == 3;
-    property <length> ax: unit * (own-drawing ? 208.2 : pose == 0 || pose == 3 ? 209.9 : 209.8);
-    property <length> ay: unit * (own-drawing ? 177.2 : pose == 1 ? 194 : pose == 2 ? 195 : 201);
-    property <float> grow: own-drawing ? 1.06 : pose == 0 || pose == 3 ? 1.2 : 1.22;
+    // The other styles' connecting pose is its own drawing (TRANSFORM in tools/style.py).
+    property <bool> own-drawing: C.worn && pose == 3;
+    property <bool> gruv: C.style == 2;
+    property <length> ax: unit * (own-drawing ? (gruv ? 208.7 : 208.2) : pose == 0 || pose == 3 ? 209.9 : 209.8);
+    property <length> ay: unit * (own-drawing ? (gruv ? 177.4 : 177.2) : pose == 1 ? 194 : pose == 2 ? 195 : 201);
+    property <float> grow: own-drawing ? (gruv ? 1.13 : 1.06) : pose == 0 || pose == 3 ? 1.2 : 1.22;
     property <bool> own-colours: pose == 0 || pose == 3;
 
     Image {
         width: 100%;
         height: 100%;
-        source: root.pose == 0 ? (C.vinyl ? @image-url("../assets/vinyl/story/secured.png") : @image-url("../assets/story/secured.png"))
-            : root.pose == 1 ? (C.vinyl ? @image-url("../assets/vinyl/story/worried.png") : @image-url("../assets/story/worried.png"))
-            : root.pose == 2 ? (C.vinyl ? @image-url("../assets/vinyl/story/sad.png") : @image-url("../assets/story/sad.png"))
-            : (C.vinyl ? @image-url("../assets/vinyl/story/transform.png") : @image-url("../assets/story/transform.png"));
+        source: root.pose == 0 ? (C.style == 2 ? @image-url("../assets/gruvbox/story/secured.png") : C.style == 1 ? @image-url("../assets/vinyl/story/secured.png") : @image-url("../assets/story/secured.png"))
+            : root.pose == 1 ? (C.style == 2 ? @image-url("../assets/gruvbox/story/worried.png") : C.style == 1 ? @image-url("../assets/vinyl/story/worried.png") : @image-url("../assets/story/worried.png"))
+            : root.pose == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/story/sad.png") : C.style == 1 ? @image-url("../assets/vinyl/story/sad.png") : @image-url("../assets/story/sad.png"))
+            : (C.style == 2 ? @image-url("../assets/gruvbox/story/transform.png") : C.style == 1 ? @image-url("../assets/vinyl/story/transform.png") : @image-url("../assets/story/transform.png"));
     }
     if Mini.eyes != 0: Image {
         x: root.unit * 100;
         y: root.unit * 130;
         width: root.unit * 220;
         height: root.unit * 160;
-        source: root.pose == 0 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_secured.png") : @image-url("../assets/mini/patch_eyes_secured.png")) : root.pose == 1 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_worried.png") : @image-url("../assets/mini/patch_eyes_worried.png")) : root.pose == 2 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_sad.png") : @image-url("../assets/mini/patch_eyes_sad.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/patch_eyes_transform.png") : @image-url("../assets/mini/patch_eyes_transform.png"));
+        source: root.pose == 0 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_secured.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_secured.png") : @image-url("../assets/mini/patch_eyes_secured.png")) : root.pose == 1 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_worried.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_worried.png") : @image-url("../assets/mini/patch_eyes_worried.png")) : root.pose == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_sad.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_sad.png") : @image-url("../assets/mini/patch_eyes_sad.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_transform.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_transform.png") : @image-url("../assets/mini/patch_eyes_transform.png"));
     }
     if Mini.mouth != 0: Image {
         x: root.unit * 100;
         y: root.unit * 130;
         width: root.unit * 220;
         height: root.unit * 160;
-        source: root.pose == 0 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_secured.png") : @image-url("../assets/mini/patch_mouth_secured.png")) : root.pose == 1 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_worried.png") : @image-url("../assets/mini/patch_mouth_worried.png")) : root.pose == 2 ? (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_sad.png") : @image-url("../assets/mini/patch_mouth_sad.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/patch_mouth_transform.png") : @image-url("../assets/mini/patch_mouth_transform.png"));
+        source: root.pose == 0 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_secured.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_secured.png") : @image-url("../assets/mini/patch_mouth_secured.png")) : root.pose == 1 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_worried.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_worried.png") : @image-url("../assets/mini/patch_mouth_worried.png")) : root.pose == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_sad.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_sad.png") : @image-url("../assets/mini/patch_mouth_sad.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_transform.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_transform.png") : @image-url("../assets/mini/patch_mouth_transform.png"));
     }
-    if Mini.blush: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/fx_blush.png") : @image-url("../assets/mini/fx_blush.png")); }
-    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_white.png") : @image-url("../assets/mini/eyes_white.png")); }
-    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; dx: Mini.look-x; dy: Mini.look-y; source: (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_iris.png") : @image-url("../assets/mini/eyes_iris.png")); }
+    if Mini.blush: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/fx_blush.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/fx_blush.png") : @image-url("../assets/mini/fx_blush.png")); }
+    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_white.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_white.png") : @image-url("../assets/mini/eyes_white.png")); }
+    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; dx: Mini.look-x; dy: Mini.look-y; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_iris.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_iris.png") : @image-url("../assets/mini/eyes_iris.png")); }
     if Mini.eyes > 1: Part {
         unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
-        source: Mini.eyes == 2 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_half.png") : @image-url("../assets/mini/eyes_half.png")) : Mini.eyes == 3 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_closed.png") : @image-url("../assets/mini/eyes_closed.png")) : Mini.eyes == 4 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_happy.png") : @image-url("../assets/mini/eyes_happy.png")) : Mini.eyes == 5 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_squeeze.png") : @image-url("../assets/mini/eyes_squeeze.png")) : Mini.eyes == 6 ? (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_teary.png") : @image-url("../assets/mini/eyes_teary.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/eyes_wink.png") : @image-url("../assets/mini/eyes_wink.png"));
+        source: Mini.eyes == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_half.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_half.png") : @image-url("../assets/mini/eyes_half.png")) : Mini.eyes == 3 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_closed.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_closed.png") : @image-url("../assets/mini/eyes_closed.png")) : Mini.eyes == 4 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_happy.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_happy.png") : @image-url("../assets/mini/eyes_happy.png")) : Mini.eyes == 5 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_squeeze.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_squeeze.png") : @image-url("../assets/mini/eyes_squeeze.png")) : Mini.eyes == 6 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_teary.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_teary.png") : @image-url("../assets/mini/eyes_teary.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_wink.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_wink.png") : @image-url("../assets/mini/eyes_wink.png"));
     }
     if Mini.mouth != 0: Part {
         unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
-        source: Mini.mouth == 1 ? (root.own-colours ? (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_art_small.png") : @image-url("../assets/mini/mouth_art_small.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_small.png") : @image-url("../assets/mini/mouth_small.png")))
-            : Mini.mouth == 2 ? (root.own-colours ? (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_art_smile.png") : @image-url("../assets/mini/mouth_art_smile.png")) : (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_smile.png") : @image-url("../assets/mini/mouth_smile.png")))
-            : Mini.mouth == 3 ? (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_pout.png") : @image-url("../assets/mini/mouth_pout.png"))
-            : (C.vinyl ? @image-url("../assets/vinyl/mini/mouth_wavy.png") : @image-url("../assets/mini/mouth_wavy.png"));
+        source: Mini.mouth == 1 ? (root.own-colours ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_art_small.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_art_small.png") : @image-url("../assets/mini/mouth_art_small.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_small.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_small.png") : @image-url("../assets/mini/mouth_small.png")))
+            : Mini.mouth == 2 ? (root.own-colours ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_art_smile.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_art_smile.png") : @image-url("../assets/mini/mouth_art_smile.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_smile.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_smile.png") : @image-url("../assets/mini/mouth_smile.png")))
+            : Mini.mouth == 3 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_pout.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_pout.png") : @image-url("../assets/mini/mouth_pout.png"))
+            : (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_wavy.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_wavy.png") : @image-url("../assets/mini/mouth_wavy.png"));
     }
-    if Mini.sweat: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/fx_sweat.png") : @image-url("../assets/mini/fx_sweat.png")); }
-    if Mini.sparkles: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.vinyl ? @image-url("../assets/vinyl/mini/fx_sparkles.png") : @image-url("../assets/mini/fx_sparkles.png")); }
+    if Mini.sweat: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/fx_sweat.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/fx_sweat.png") : @image-url("../assets/mini/fx_sweat.png")); }
+    if Mini.sparkles: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/fx_sparkles.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/fx_sparkles.png") : @image-url("../assets/mini/fx_sparkles.png")); }
 }
 
 // The scene Mini stands in.
@@ -247,21 +269,22 @@ component Stage inherits Rectangle {
     in property <string> tag;
     in property <bool> has-button;
     border-width: 1px;
+    border-radius: C.radius;
     border-color: root.tone;
     clip: true;
-    for p in (C.vinyl ? [] : Pixels.scatter): Rectangle {
+    for p in (C.worn ? [] : Pixels.scatter): Rectangle {
         x: p.x * 1px;
         y: Math.mod(p.y, 300) * 1px;
         width: 5px;
         height: 5px;
         background: C.soft.with-alpha(0.12);
     }
-    if C.vinyl: Image {
+    if C.worn: Image {
         width: min(330px, parent.height);
         height: self.width;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        source: @image-url("../assets/vinyl/record.png");
+        source: C.style == 2 ? @image-url("../assets/gruvbox/record.png") : @image-url("../assets/vinyl/record.png");
     }
     art := Character {
         width: min(280px, parent.height - 16px);
@@ -306,16 +329,25 @@ component Dialogue inherits Rectangle {
     height: 92px;
     background: C.raised;
     border-width: 1px;
+    border-radius: C.radius;
     border-color: C.edge;
     TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Mini.next(); } }
     Brackets { }
+    if C.worn: Image {
+        width: 100%;
+        height: 100%;
+        source: C.style == 2 ? @image-url("../assets/gruvbox/card.png", nine-slice(9)) : @image-url("../assets/vinyl/card.png", nine-slice(9));
+    }
     Rectangle {
         x: 12px;
         y: -9px;
         width: 52px;
         height: 19px;
-        background: C.blue;
-        Label { text: "MINI"; horizontal-alignment: center; color: C.bg; font-size: 11px; font-weight: 700; }
+        background: C.main;
+        border-width: C.worn ? 1px : 0px;
+        border-color: C.main-line;
+        border-radius: C.worn ? 3px : 0px;
+        Label { text: "MINI"; horizontal-alignment: center; color: C.main-text; font-size: 11px; font-weight: 700; }
     }
     VerticalLayout {
         x: 14px;
@@ -340,6 +372,7 @@ component Member inherits Rectangle {
     height: 66px;
     background: body.has-hover ? C.raised : C.panel;
     border-width: 1px;
+    border-radius: C.radius;
     border-color: root.on ? C.edge-on : C.line;
     body := TouchArea {
         mouse-cursor: pointer;
@@ -367,7 +400,7 @@ component Member inherits Rectangle {
 }
 
 export component MainWindow inherits Window {
-    icon: C.vinyl ? @image-url("../assets/vinyl/icon.png") : @image-url("../linux/mininord.png");
+    icon: C.style == 2 ? @image-url("../assets/gruvbox/icon.png") : C.style == 1 ? @image-url("../assets/vinyl/icon.png") : @image-url("../linux/mininord.png");
     title: "MiniNord";
     width: 420px;
     height: 640px;
@@ -443,7 +476,12 @@ export component MainWindow inherits Window {
     callback minimize();
     callback close-window();
 
-    for p in Pixels.scatter: Rectangle {
+    if C.worn: Image {
+        width: 100%;
+        height: 100%;
+        source: C.style == 2 ? @image-url("../assets/gruvbox/sleeve.png") : @image-url("../assets/vinyl/sleeve.png");
+    }
+    for p in (C.worn ? [] : Pixels.scatter): Rectangle {
         x: p.x * 1px;
         y: p.y * 1px;
         width: 6px;
@@ -459,21 +497,21 @@ export component MainWindow inherits Window {
         height: 48px;
         background: C.panel;
         Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: C.line; }
-        Rectangle { y: parent.height - 1px; height: 1px; x: 50px; width: 188px; background: C.blue; }
+        Rectangle { y: parent.height - 1px; height: 1px; x: C.worn ? 54px : 50px; width: 188px; background: C.blue; }
         TouchArea {
             pointer-event(e) => {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.drag-window(); }
             }
         }
         Image {
-            x: 6px;
-            y: 4px;
-            width: 40px;
-            height: 40px;
+            x: C.worn ? 13px : 6px;
+            y: C.worn ? 7px : 4px;
+            width: C.worn ? 36px : 40px;
+            height: self.width;
             source: root.mascot;
         }
         Rectangle {
-            x: 50px;
+            x: C.worn ? 54px : 50px;
             y: 13px;
             width: 188px;
             height: 21px;
@@ -604,6 +642,7 @@ export component MainWindow inherits Window {
                         preferred-width: 0;
                         background: C.panel;
                         border-width: 1px;
+                        border-radius: C.radius;
                         border-color: C.line;
                         Label { y: 7px; height: 14px; width: parent.width; horizontal-alignment: center; text: m.name; font-size: 10px; font-weight: 700; }
                         Label { y: 24px; height: 13px; width: parent.width; horizontal-alignment: center; text: m.on ? "READY" : "ASLEEP"; font-size: 9px; color: m.on ? C.blue : C.dim; }
@@ -677,6 +716,7 @@ export component MainWindow inherits Window {
                         height: parent.height - 4px;
                         background: r.default ? C.tint : row-ta.has-hover || set-ta.has-hover ? C.raised : C.panel;
                         border-width: 1px;
+                        border-radius: C.radius;
                         border-color: r.default || row-ta.has-hover ? C.blue : C.line;
                         Rectangle {
                             x: 8px;
@@ -685,6 +725,7 @@ export component MainWindow inherits Window {
                             height: 26px;
                             background: C.bg;
                             border-width: 1px;
+                            border-radius: C.radius;
                             border-color: C.line;
                             Label { text: r.tag; horizontal-alignment: center; font-size: 10px; font-weight: 700; color: C.blue; }
                         }
@@ -703,6 +744,7 @@ export component MainWindow inherits Window {
                             width: 36px;
                             height: 24px;
                             border-width: 1px;
+                            border-radius: C.radius;
                             border-color: r.fav || fav-ta.has-hover ? C.blue : C.line;
                             background: r.fav ? C.tint : C.bg;
                             Label { text: "FAV"; color: r.fav ? C.blue : C.dim; font-size: 9px; font-weight: 700; horizontal-alignment: center; }
@@ -717,6 +759,7 @@ export component MainWindow inherits Window {
                             width: 64px;
                             height: 24px;
                             border-width: 1px;
+                            border-radius: C.radius;
                             border-color: r.default || set-ta.has-hover ? C.blue : C.line;
                             background: r.default ? C.blue : C.bg;
                             Label {
@@ -780,6 +823,7 @@ export component MainWindow inherits Window {
                         width: parent.width - (apps.content-height > apps.visible-height ? 14px : 0px);
                         height: parent.height - 4px;
                         border-width: 1px;
+                        border-radius: C.radius;
                         border-color: C.line;
                         background: C.panel;
                         VerticalLayout {
@@ -815,7 +859,7 @@ export component MainWindow inherits Window {
                 spacing: 6px;
                 padding-right: 14px;
                 Member {
-                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/bouncer.png") : @image-url("../assets/story/bouncer.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/bouncer_zz.png") : @image-url("../assets/story/bouncer_zz.png"));
+                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/bouncer.png") : C.style == 1 ? @image-url("../assets/vinyl/story/bouncer.png") : @image-url("../assets/story/bouncer.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/bouncer_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/bouncer_zz.png") : @image-url("../assets/story/bouncer_zz.png"));
                     name: "BOUNCER";
                     job: "Kill switch: no VPN, no entry";
                     on: root.kill-switch;
@@ -823,7 +867,7 @@ export component MainWindow inherits Window {
                     opened => { root.set-option("kill-switch", !self.on); }
                 }
                 Member {
-                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/plumber.png") : @image-url("../assets/story/plumber.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/plumber_zz.png") : @image-url("../assets/story/plumber_zz.png"));
+                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/plumber.png") : C.style == 1 ? @image-url("../assets/vinyl/story/plumber.png") : @image-url("../assets/story/plumber.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/plumber_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/plumber_zz.png") : @image-url("../assets/story/plumber_zz.png"));
                     name: "PLUMBER";
                     job: "Leak protection: plugs DNS and IPv6";
                     on: root.leak-protection;
@@ -831,7 +875,7 @@ export component MainWindow inherits Window {
                     opened => { root.set-option("leak-protection", !self.on); }
                 }
                 Member {
-                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/twins.png") : @image-url("../assets/story/twins.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/twins_zz.png") : @image-url("../assets/story/twins_zz.png"));
+                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/twins.png") : C.style == 1 ? @image-url("../assets/vinyl/story/twins.png") : @image-url("../assets/story/twins.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/twins_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/twins_zz.png") : @image-url("../assets/story/twins_zz.png"));
                     name: "TWINS";
                     job: "Split tunnel: " + root.split-apps.length + (root.split-apps.length == 1 ? " app goes around >" : " apps go around >");
                     on: root.split-enabled;
@@ -839,7 +883,7 @@ export component MainWindow inherits Window {
                     opened => { root.split-view = true; }
                 }
                 Member {
-                    art: self.on ? (C.vinyl ? @image-url("../assets/vinyl/story/translator.png") : @image-url("../assets/story/translator.png")) : (C.vinyl ? @image-url("../assets/vinyl/story/translator_zz.png") : @image-url("../assets/story/translator_zz.png"));
+                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/translator.png") : C.style == 1 ? @image-url("../assets/vinyl/story/translator.png") : @image-url("../assets/story/translator.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/translator_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/translator_zz.png") : @image-url("../assets/story/translator_zz.png"));
                     name: "TRANSLATOR";
                     job: self.on ? "Custom DNS: your own servers" : "Custom DNS: asleep... zz";
                     on: root.custom-dns-on;
@@ -863,7 +907,18 @@ export component MainWindow inherits Window {
                 Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 Toggle { title: "Block until connected"; hint: "No internet from start-up until the VPN is up"; on: root.boot-block; flipped(v) => { root.set-option("boot-block", v); } }
-                Toggle { title: "Vinyl style"; hint: "Her other look, on worn records"; on: C.vinyl; flipped(v) => { root.set-option("vinyl", v); } }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Label { width: 54px; text: "Style"; font-weight: 700; vertical-alignment: center; }
+                    for n[i] in ["NORD", "VINYL", "GRUVBOX"]: Button {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        min-width: 0;
+                        text: n;
+                        primary: C.style == i;
+                        clicked => { root.set-option("style" + i, true); }
+                    }
+                }
                 Toggle { title: "Quiet Mini"; hint: "No speech bubbles or notifications"; on: root.quiet; flipped(v) => { root.set-option("quiet", v); } }
                 HorizontalLayout {
                     spacing: 6px;
@@ -921,6 +976,7 @@ export component MainWindow inherits Window {
                 preferred-width: 0;
                 background: root.tab == i ? C.tint : C.panel;
                 border-width: 1px;
+                border-radius: C.radius;
                 border-color: root.tab == i ? C.blue : C.line;
                 Label {
                     text: name;
@@ -936,6 +992,11 @@ export component MainWindow inherits Window {
             }
         }
     }
-    // Edge, since there is no system frame.
-    Rectangle { border-width: 1px; border-color: C.line; }
+    // Edge, since there is no system frame; worn styles fray it instead.
+    if !C.worn: Rectangle { border-width: 1px; border-color: C.line; }
+    if C.worn: Image {
+        width: 100%;
+        height: 100%;
+        source: C.style == 2 ? @image-url("../assets/gruvbox/over.png") : @image-url("../assets/vinyl/over.png");
+    }
 }

@@ -1,15 +1,15 @@
 #!/bin/sh
 # Adds Mini to Omarchy 4: chat, agent and desktop sprite. Your theme and bar
 # stay as they are. Safe to run again. Undo with uninstall.sh.
-# With --vinyl she wears the Vinyl style (also used if the app is set to it).
+# --vinyl or --gruvbox picks a style, --nord goes back. With none, she matches
+# the app's setting.
 set -e
-vinyl= asked=
 case "${1-}" in
-  "") ;;
-  --vinyl) vinyl=1 asked=1 ;;
-  *) echo "Unknown option: $1 (only --vinyl)" >&2; exit 1 ;;
+  "") style=$(cat "$HOME/MiniNord/style" 2>/dev/null || true) asked= ;;
+  --vinyl | --gruvbox | --nord) style=${1#--} asked=1 ;;
+  *) echo "Unknown option: $1 (--vinyl, --gruvbox or --nord)" >&2; exit 1 ;;
 esac
-! grep -qs vinyl "$HOME/MiniNord/style" || vinyl=1
+case "$style" in vinyl | gruvbox) ;; *) style= ;; esac
 cfg="$HOME/.config/omarchy"
 command -v omarchy >/dev/null || { echo "Omarchy 4 is required" >&2; exit 1; }
 
@@ -33,8 +33,8 @@ mkdir -p "$cfg/plugins"
 rm -rf "$cfg/plugins/mininord.chat" "$cfg/plugins/mininord.bar"
 cp -r "$src/plugin" "$cfg/plugins/mininord.chat"
 cp -r "$src/bar" "$cfg/plugins/mininord.bar"
-[ -z "$vinyl" ] || cp -r "$src/vinyl/." "$cfg/plugins/mininord.chat/"
-[ -z "$vinyl" ] || cp "$src/vinyl/icon.png" "$cfg/plugins/mininord.bar/"
+[ -z "$style" ] || cp -r "$src/$style/." "$cfg/plugins/mininord.chat/"
+[ -z "$style" ] || cp "$src/$style/icon.png" "$cfg/plugins/mininord.bar/"
 [ -f "$cfg/shell.json" ] || cp "${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json" "$cfg/shell.json"
 # Her face goes in the bar's left (or top) section, unless you've moved it.
 jq '.plugins = (((.plugins // []) + [{id: "mininord.chat"}]) | unique_by(.id))
@@ -49,7 +49,7 @@ omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
 # The VPN app follows: it reads this file while it runs.
 if [ -n "$asked" ]; then
   mkdir -p "$HOME/MiniNord"
-  echo vinyl >"$HOME/MiniNord/style"
+  if [ -n "$style" ]; then echo "$style" >"$HOME/MiniNord/style"; else rm -f "$HOME/MiniNord/style"; fi
 fi
 
 # A launcher entry for Mini's settings, and Super+Alt+M to talk to her.
