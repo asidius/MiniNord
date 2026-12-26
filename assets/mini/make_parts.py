@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Cut Mini's face parts out of the story art. Needs Pillow, numpy and opencv.
 
-Every part is a 220x170 transparent layer in the coordinates of secured.png
-(box origin 100,100), so any part drops onto any pose with one transform.
-Writes the parts, the patches that hide each pose's own face, and sheet.png.
+Every part is a 220x170 transparent layer in shared face coordinates (box origin
+100,100, eyes centred on CANON), so any part drops onto any pose with one
+transform. Draws the two cheerful poses from the jacket art in logo.png, then
+writes the parts, the patches that hide each pose's own face, and sheet.png.
 faces_source.webp is the generated parts sheet the expressions come from.
 """
 from pathlib import Path
@@ -14,11 +15,19 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 STORY = HERE.parent / "story"
 BOX = (100, 100, 220, 170)  # x, y, width, height
-# Per pose: the point between the eyes, and its size against secured.png.
-POSE = {"secured": (209.5, 178, 1.0), "worried": (209.8, 194, 1.22),
-        "sad": (209.8, 195, 1.22), "transform": (208.8, 186, 0.97)}
+# The point between the eyes in the shared face coordinates.
+CANON = (209.5, 178)
+# Per pose: the point between the eyes, and its size against those coordinates.
+POSE = {"secured": (209.9, 201, 1.2), "worried": (209.8, 194, 1.22),
+        "sad": (209.8, 195, 1.22), "transform": (209.9, 201, 1.2)}
 
-art = {n: np.array(Image.open(STORY / f"{n}.png").convert("RGBA")) for n in POSE}
+# Secured: her jacket art, a touch smaller so the ears clear the frame.
+jacket = Image.open(HERE.parent / "logo.png").convert("RGBA").resize((395, 395), Image.LANCZOS)
+canvas = Image.new("RGBA", (420, 420))
+canvas.alpha_composite(jacket, (12, 25))
+canvas.save(STORY / "secured.png", optimize=True)
+
+art = {n: np.array(Image.open(STORY / f"{n}.png").convert("RGBA")) for n in ("secured", "worried", "sad")}
 
 
 def poly(*pts):
@@ -38,14 +47,9 @@ def mirror(a, about):
 
 # Where each pose's eyes and mouth are.
 FACE = {
-    "secured": [poly((146, 166), (153, 159), (161, 154), (179, 154), (190, 162), (192, 172), (189, 175),
-                     (189, 190), (183, 197), (167, 197), (162, 190), (157, 186), (151, 186), (151, 178), (146, 178)),
-                poly((229, 182), (232, 170), (240, 167), (260, 169), (270, 175), (269, 184), (265, 187),
-                     (256, 184), (242, 183), (236, 188), (229, 188)),
-                rect(190, 212, 231, 239)],
+    "secured": [rect(135, 186, 192, 214), poly((232, 186), (246, 174), (263, 174), (273, 181), (279, 192), (281, 205), (278, 213), (273, 220), (233, 220)), rect(184, 233, 236, 272)],
     "worried": [rect(136, 179, 185, 210), rect(235, 179, 284, 210), rect(179, 232, 241, 260)],
     "sad": [rect(137, 186, 184, 199), rect(236, 186, 283, 199), rect(178, 241, 241, 266)],
-    "transform": [rect(150, 178, 190, 192), rect(226, 178, 268, 192), rect(193, 221, 224, 235)],
 }
 
 
@@ -70,6 +74,13 @@ def skin_fill(img, holes):
 
 
 blank = {n: skin_fill(art[n], FACE[n]) for n in art}
+
+
+def place(part, pose):
+    """A face part laid over a pose, as the app does it."""
+    x, y, grow = POSE[pose]
+    m = np.float32([[grow, 0, x + (BOX[0] - CANON[0]) * grow], [0, grow, y + (BOX[1] - CANON[1]) * grow]])
+    return Image.fromarray(cv2.warpAffine(np.ascontiguousarray(part), m, (420, 420), flags=cv2.INTER_NEAREST))
 
 
 # --- the generated sheet ------------------------------------------------------
@@ -116,7 +127,7 @@ def box(dx0, dy0, dx1, dy1):
 
 def to_parts(img, mask, dx=0, dy=0):
     """Move feature pixels from a cell into the shared part box."""
-    cx, cy, _ = POSE["secured"]
+    cx, cy = CANON
     bx, by, w, h = BOX
     k = 1 / SCALE
     m = np.float32([[k, 0, cx - (EYES[0] + 8) * k - bx + dx], [0, k, cy - (EYES[1] + 8) * k - by + dy]])
@@ -172,16 +183,8 @@ def coloured(n, regions, dx=0, dy=0):
 
 
 PARTS["fx_sweat"] = coloured(15, [(240, 105, 278, 156)])
-# Sparkles come from the transformation art: they're cleaner than the sheet's.
-spark = np.zeros((BOX[3], BOX[2], 4), np.uint8)
-for (x0, y0, x1, y1), places in (((335, 48, 368, 90), [(180, 8)]), ((58, 58, 86, 92), [(4, 24), (192, 108)])):
-    piece = art["transform"][y0:y1, x0:x1].copy()
-    v = piece[..., :3].astype(int)
-    piece[..., 3] = np.where((v[..., 2] > 180) & (v[..., 1] > 130) & (piece[..., 3] > 0), 255, 0)
-    for x, y in places:
-        part = spark[y:y + piece.shape[0], x:x + piece.shape[1]]
-        part[piece[..., 3] > 0] = piece[piece[..., 3] > 0]
-PARTS["fx_sparkles"] = spark
+# Sparkles are kept as they are.
+PARTS["fx_sparkles"] = np.array(Image.open(HERE / "fx_sparkles.png").convert("RGBA"))
 
 # The iris is split off the open eyes so it can follow the cursor.
 rgb = eyes_open[..., :3].astype(int)
@@ -210,6 +213,24 @@ def save(name, a):
 for n, a in PARTS.items():
     save(n, a)
 
+# A closed smile in the colour of her own mouth.
+smile = PARTS["mouth_smile"].copy()
+smile[smile[..., 3] > 0, :3] = (110, 48, 70)
+PARTS["mouth_art_smile"] = smile
+
+# --- connecting: eyes shut, a little smile, sparkles --------------------------
+made = Image.fromarray(blank["secured"])
+for part in ("eyes_happy", "mouth_art_smile"):
+    made.alpha_composite(place(PARTS[part], "transform"))
+made.alpha_composite(place(PARTS["fx_sparkles"], "transform"))
+glint = Image.fromarray(PARTS["fx_sparkles"]).crop((0, 0, 60, 60))
+for at in ((14, 120), (352, 150), (40, 330), (338, 338)):
+    made.alpha_composite(glint, at)
+made.save(STORY / "transform.png", optimize=True)
+art["transform"] = np.array(made)
+blank["transform"] = blank["secured"]
+FACE["transform"] = FACE["secured"]
+
 # --- what the app draws over the story art -----------------------------------
 # patch_* hides a pose's own eyes or mouth; it is cropped to PATCH.
 PATCH = (100, 130, 220, 160)
@@ -231,7 +252,7 @@ def own_mouth(pose, shrink=1.0):
     ys, xs = np.nonzero(mask)
     mx, my = (xs.min() + xs.max()) / 2, (ys.min() + ys.max()) / 2
     ax, ay, k = POSE[pose]
-    cx, cy, _ = POSE["secured"]
+    cx, cy = CANON
     s = shrink / k
     # The mouth's centre keeps its place relative to the eyes.
     tx, ty = cx + (mx - ax) / k - BOX[0], cy + (my - ay) / k - BOX[1]
@@ -243,11 +264,10 @@ def own_mouth(pose, shrink=1.0):
 
 
 save("mouth_art_small", own_mouth("secured", 0.6))
-save("mouth_art_smile", own_mouth("transform"))
+save("mouth_art_smile", smile)
 
 # --- the sheet --------------------------------------------------------------
 base = Image.fromarray(blank["secured"])
-extra = {"mouth_art_smile": own_mouth("transform")}
 # As on the source sheet: cell 1 is blank, every other cell is a whole face.
 OPEN = ["eyes_white", "eyes_iris"]
 SMILE = "mouth_art_smile"
@@ -260,6 +280,6 @@ sheet = Image.new("RGBA", (6 * 420, 3 * 420), (9, 12, 22, 255))
 for i, names in enumerate(cells):
     cell = base.copy()
     for n in names:
-        cell.alpha_composite(Image.fromarray(PARTS.get(n, extra.get(n))), BOX[:2])
+        cell.alpha_composite(place(PARTS[n], "secured"))
     sheet.alpha_composite(cell, ((i % 6) * 420, (i // 6) * 420))
 sheet.convert("RGB").resize((1680, 840), Image.LANCZOS).save(HERE / "sheet.png")

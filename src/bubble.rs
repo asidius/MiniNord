@@ -130,9 +130,14 @@ impl Canvas {
     }
 }
 
+/// What her bubble says when a newer build is out.
+pub const UPDATE_WORDS: &[&str] = &["OOH! NEW BUILD!", "CLICK ME AND", "TAKE A LOOK?"];
+
 /// Straight-alpha RGBA, `W` x `H`. `tail_x` points at the tray icon; `below`
 /// puts the bubble under it, for a taskbar at the top.
-pub fn render(mood: Mood, saying: usize, t: u64, tail_x: i32, below: bool) -> Vec<u8> {
+pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below: bool) -> Vec<u8> {
+    // The news is cheerful, however things are going.
+    let mood = if news { Mood::Secured } else { mood };
     let mut c = Canvas(vec![0; W * H * 4]);
     let accent = mood.colour();
     let (bx, by) = (8, if below { 20 } else { 8 });
@@ -164,7 +169,7 @@ pub fn render(mood: Mood, saying: usize, t: u64, tail_x: i32, below: bool) -> Ve
     }
 
     // Words appear a letter at a time.
-    let text = sayings(mood).get(saying).copied().unwrap_or_default();
+    let text = if news { UPDATE_WORDS } else { sayings(mood).get(saying).copied().unwrap_or_default() };
     let mut left = (t.saturating_sub(POP_MS) / TYPE_MS) as usize;
     let top = by + (BODY_H - (text.len() as i32 * 22 - 8)) / 2;
     for (n, line) in text.iter().enumerate() {
@@ -251,11 +256,17 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_update_news_fits_and_looks_cheerful() {
+        assert!(UPDATE_WORDS.len() <= 4 && UPDATE_WORDS.iter().all(|l| l.len() <= 18 && l.chars().all(|c| glyph(c).is_some())));
+        assert_eq!(render(Mood::Off, true, 0, 5000, 290, false), render(Mood::Secured, true, 0, 5000, 290, false));
+    }
+
     /// `BUBBLE_OUT=dir cargo test` saves a picture of each bubble.
     #[test]
     fn renders() {
         for mood in ALL {
-            let data = render(mood, 0, 5000, 290, false);
+            let data = render(mood, false, 0, 5000, 290, false);
             assert_eq!(data.len(), W * H * 4);
             if let Ok(dir) = std::env::var("BUBBLE_OUT") {
                 let file = std::fs::File::create(format!("{dir}/{mood:?}.png")).unwrap();

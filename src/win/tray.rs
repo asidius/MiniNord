@@ -127,6 +127,11 @@ fn bubble_clicked(_: HWND) {
     emit(TrayEvent::Connect);
 }
 
+/// Her update news only opens the window: installing stays a button press.
+fn news_clicked(_: HWND) {
+    emit(TrayEvent::Open);
+}
+
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let mut event = None;
     if msg == WM_ENDSESSION {
@@ -188,6 +193,11 @@ impl Tray {
             STATE.with(|s| *s.borrow_mut() = Some(state));
             Tray(hwnd)
         }
+    }
+
+    /// Have her say that a newer build is out.
+    pub fn offer_update(&self, _build: u32) {
+        bubble::offer(self.0, news_clicked);
     }
 
     /// Pick up a newly chosen logo.

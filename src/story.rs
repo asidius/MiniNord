@@ -1,6 +1,11 @@
 //! What Mini says in the window's dialogue box.
 use crate::icon::Mood;
 
+/// What she says when a newer build is out.
+pub fn update_ready(build: u32) -> String {
+    format!("Ooh, build {build} is here! Press Install Update and I'll change into it.")
+}
+
 pub fn lines(mood: Mood) -> &'static [&'static str] {
     match mood {
         Mood::Off => &[
@@ -12,11 +17,11 @@ pub fn lines(mood: Mood) -> &'static [&'static str] {
             "I don't like it out here. Can we go somewhere safe?",
         ],
         Mood::Busy => &[
-            "Guardian mode... GO! Hold on, the squad is suiting up.",
-            "Ribbons, sparkles, encryption... almost there!",
-            "Don't look while I transform!",
+            "Guardian mode... GO! Hold on, the squad is gearing up.",
+            "Jacket, sparkles, encryption... almost there!",
+            "Zipping up... no peeking!",
             "Putting on our disguise. One sec!",
-            "Moon tunnel power... make-up!",
+            "Ears up, paws ready... tunnel time!",
         ],
         Mood::Checking => &["Disguise on! Let me check that the road is clear...", "Peeking outside... hang on a moment."],
         Mood::Secured => &[
@@ -132,10 +137,10 @@ pub const PAWS: &[&str] = &[
     "Paws are for protecting, not poking.",
 ];
 
-pub const STAR: &[&str] = &[
-    "The star is where the magic happens!",
-    "Sparkle mode! Don't stare.",
-    "Guardian Squad, assemble!",
+pub const ZIP: &[&str] = &[
+    "Zipped all the way. Very secure.",
+    "Hey, the zipper stays up!",
+    "Comfiest jacket in the squad.",
 ];
 
 pub const CABLE: &[&str] = &[
@@ -172,7 +177,7 @@ pub fn other(n: usize, last: Option<usize>, seed: usize) -> usize {
 #[cfg(test)]
 pub fn all() -> impl Iterator<Item = &'static str> {
     let moods = [Mood::Off, Mood::Busy, Mood::Checking, Mood::Secured, Mood::Retry, Mood::NoNet];
-    moods.into_iter().flat_map(|m| lines(m).iter()).chain([PATTED, EAR_RUBS, CHIN_RUBS, CHEEK_RUBS, COMFORTED, STARTLED, CROWN, EARS, RIBBONS, HAIR, EYES, NOSE, CHEEKS, MOUTH, PAWS, STAR, CABLE, BODY, ANNOYED].into_iter().flat_map(|g| g.iter())).copied()
+    moods.into_iter().flat_map(|m| lines(m).iter()).chain([PATTED, EAR_RUBS, CHIN_RUBS, CHEEK_RUBS, COMFORTED, STARTLED, CROWN, EARS, RIBBONS, HAIR, EYES, NOSE, CHEEKS, MOUTH, PAWS, ZIP, CABLE, BODY, ANNOYED].into_iter().flat_map(|g| g.iter())).copied()
 }
 
 /// A line for this mood, different from `last` when there is a choice.

@@ -23,6 +23,13 @@ struct App {
     message: String,
     busy: bool,
     release: Option<update::Release>,
+    /// The build she has already announced, and whether that was brushed off.
+    announced: u32,
+    brushed_off: bool,
+    /// When the last update check finished, and whether it failed.
+    checked: Option<(Instant, bool)>,
+    checking: bool,
+    update_timer: slint::Timer,
     update_note: String,
     /// Whether traffic gets through the current connection; None until checked.
     online: Option<bool>,
@@ -118,9 +125,8 @@ impl App {
             if q.is_empty() {
                 out.push(Row { tag: "**".into(), ..row("Fastest server", "Anywhere", KIND_FASTEST, 0, *target == Target::Fastest) });
             }
-            // Alphabetical.
-            let mut list: Vec<&Country> = self.countries.iter().filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q) || c.code.to_lowercase() == q || c.cities.iter().any(|x| x.name.to_lowercase().contains(&q))).collect();
-            list.sort_by_key(|c| c.name.clone());
+            // Already alphabetical: `nord::countries` sorts them.
+            let list: Vec<&Country> = self.countries.iter().filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q) || c.code.to_lowercase() == q || c.cities.iter().any(|x| x.name.to_lowercase().contains(&q))).collect();
             for c in list {
                 let detail = if c.server_count == 1 { "1 server".into() } else { format!("{} servers", c.server_count) };
                 out.push(Row { tag: c.code.as_str().into(), ..row(&c.name, detail, KIND_COUNTRY, c.id as i32, matches!(target, Target::Country(id, _) if *id == c.id)) });
@@ -165,7 +171,12 @@ impl App {
         self.said.set(Some((mood, index)));
         w.set_mood(scene);
         w.set_tag(tag.to_uppercase().into());
-        self.face.borrow_mut().say(self.now(), mood, story::lines(mood)[index % story::lines(mood).len()]);
+        // A new build is worth mentioning when nothing is going wrong.
+        let line = match &self.release {
+            Some(r) if !self.brushed_off && matches!(mood, Mood::Off | Mood::Secured) => story::update_ready(r.build),
+            _ => story::lines(mood)[index % story::lines(mood).len()].to_string(),
+        };
+        self.face.borrow_mut().say(self.now(), mood, &line);
         self.draw_face();
         // A warning, if there is one, matters more than the retry reason.
         w.set_note(if self.message.is_empty() { note } else { self.message.clone() }.into());
@@ -265,7 +276,19 @@ impl App {
         });
     }
 
+    /// Runs every minute, so a build published while we sit in the tray is
+    /// noticed, and a check the kill switch or a slow network ate is retried.
+    fn check_update_if_due(&mut self) {
+        if self.release.is_none() && self.checked.is_some_and(|(at, failed)| update_due(at.elapsed(), failed)) {
+            self.check_update(false);
+        }
+    }
+
     fn check_update(&mut self, asked: bool) {
+        if self.checking && !asked {
+            return;
+        }
+        self.checking = true;
         if asked {
             self.update_note = "Checking...".into();
             self.refresh();
@@ -273,9 +296,17 @@ impl App {
         std::thread::spawn(move || {
             let result = update::check();
             later(move |a| {
+                a.checking = false;
+                a.checked = Some((Instant::now(), result.is_err()));
                 match result {
                     Ok(Some(r)) => {
                         a.update_note = format!("Build {} is available", r.build);
+                        // Once per build, however often it's seen.
+                        if r.build > a.announced {
+                            a.announced = r.build;
+                            a.brushed_off = false;
+                            a.tray.offer_update(r.build);
+                        }
                         a.release = Some(r);
                     }
                     Ok(None) if asked => a.update_note = "Up to date".into(),
@@ -504,6 +535,8 @@ impl App {
     }
 
     fn next_line(&mut self) {
+        // Clicking past the update news shows her usual lines again.
+        self.brushed_off = self.release.is_some();
         if let Some((mood, last)) = self.said.get() {
             self.said.set(Some((mood, story::pick(mood, Some(last), seed()))));
             self.refresh();
@@ -592,6 +625,11 @@ impl App {
     }
 }
 
+/// Every six hours, or ten minutes after a check that failed.
+fn update_due(since: Duration, failed: bool) -> bool {
+    since >= Duration::from_secs(if failed { 600 } else { 6 * 3600 })
+}
+
 /// True if a secure page loads within `limit`. A real TLS exchange, so it also
 /// catches connections that pass pings and lookups but stall on anything bigger.
 /// Timed here because a stuck name lookup ignores the request's own timeout.
@@ -644,6 +682,9 @@ fn watch_internet(id: u64) {
                 later(move |a| {
                     if current() {
                         a.online = Some(ok);
+                        if ok && a.checked.is_some_and(|c| c.1) {
+                            a.check_update(false);
+                        }
                         if ok && a.message.starts_with("No internet:") {
                             a.message.clear();
                         }
@@ -845,7 +886,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let settings = config::load();
     let auto = (settings.auto_connect || reconnect) && platform::has_key();
     update::tidy(settings.auto_start);
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: 0, brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();
@@ -863,6 +904,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     later(move |a| {
         a.fetch_countries();
         a.check_update(false);
+        a.update_timer.start(slint::TimerMode::Repeated, Duration::from_secs(60), || with(App::check_update_if_due));
         if auto {
             a.connect(None);
         }
@@ -870,4 +912,16 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     slint::run_event_loop_until_quit()?;
     APP.with(|a| a.borrow_mut().take());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_for_updates_again_later_or_soon_after_a_failure() {
+        let mins = |m: u64| Duration::from_secs(m * 60);
+        assert!(!update_due(mins(9), true) && update_due(mins(10), true));
+        assert!(!update_due(mins(359), false) && update_due(mins(360), false));
+    }
 }

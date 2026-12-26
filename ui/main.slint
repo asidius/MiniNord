@@ -177,9 +177,9 @@ component Character inherits Rectangle {
     height: self.width;
     property <length> unit: self.width / 420;
     // Where the point between her eyes is, and her size, per pose.
-    property <length> ax: unit * (pose == 0 ? 209.5 : pose == 3 ? 208.8 : 209.8);
-    property <length> ay: unit * (pose == 0 ? 178 : pose == 1 ? 194 : pose == 2 ? 195 : 186);
-    property <float> grow: pose == 0 ? 1 : pose == 3 ? 0.97 : 1.22;
+    property <length> ax: unit * (pose == 0 || pose == 3 ? 209.9 : 209.8);
+    property <length> ay: unit * (pose == 1 ? 194 : pose == 2 ? 195 : 201);
+    property <float> grow: pose == 0 || pose == 3 ? 1.2 : 1.22;
     property <bool> own-colours: pose == 0 || pose == 3;
 
     Image {

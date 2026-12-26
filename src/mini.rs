@@ -82,7 +82,7 @@ replies! {
     TAP_CHEEK = Wink Pout [blush] CHEEKS;
     TAP_MOUTH = Open Wavy [blush] MOUTH;
     TAP_PAW = Happy Smile [blush] PAWS;
-    TAP_STAR = Happy Small [sparkles] STAR;
+    TAP_ZIP = Happy Small [sparkles] ZIP;
     TAP_CABLE = Teary Wavy [sweat] CABLE;
     TAP_BODY = Wink Small [] BODY;
     CROSS = Squeeze Pout [sweat] ANNOYED;
@@ -102,7 +102,7 @@ enum Zone {
     Mouth,
     Chin,
     Paw,
-    Star,
+    Zip,
     Cable,
     Body,
 }
@@ -128,19 +128,12 @@ fn layout(pose: i32) -> Layout {
             (Chin, 170, 262, 250, 282), (Paw, 98, 305, 158, 375), (Ribbon, 52, 108, 98, 150),
             (Crown, 108, 28, 312, 162), (Hair, 15, 120, 135, 350), (Body, 105, 282, 315, 420),
         ],
-        // Transforming: the star in her hands.
-        3 => &[
-            (Ear, 105, 15, 158, 100), (Eye, 148, 176, 193, 198), (Nose, 198, 200, 220, 217),
-            (Mouth, 192, 218, 228, 238), (Cheek, 148, 196, 186, 220), (Chin, 170, 238, 250, 268),
-            (Star, 170, 295, 250, 365), (Paw, 132, 290, 176, 375), (Ribbon, 75, 85, 122, 135),
-            (Crown, 118, 45, 302, 165), (Hair, 40, 110, 150, 270), (Body, 100, 268, 320, 420),
-        ],
-        // Secured: the guardian outfit.
+        // Secured and connecting: the jacket, paws up.
         _ => &[
-            (Ear, 105, 12, 158, 100), (Ribbon, 80, 85, 122, 165), (Eye, 144, 160, 195, 198),
-            (Nose, 198, 193, 221, 210), (Mouth, 188, 211, 232, 240), (Cheek, 147, 195, 190, 222),
-            (Chin, 170, 240, 250, 266), (Star, 150, 298, 270, 390), (Crown, 118, 45, 302, 160),
-            (Hair, 40, 110, 145, 290), (Body, 85, 268, 335, 420),
+            (Ear, 95, 25, 168, 110), (Ribbon, 64, 95, 125, 147), (Eye, 138, 185, 187, 218),
+            (Nose, 198, 218, 222, 234), (Mouth, 187, 234, 232, 268), (Cheek, 139, 218, 182, 246),
+            (Chin, 172, 268, 248, 298), (Paw, 73, 274, 140, 345), (Zip, 180, 295, 240, 420),
+            (Crown, 116, 63, 304, 166), (Hair, 22, 147, 135, 308), (Body, 106, 295, 314, 420),
         ],
     }
 }
@@ -323,7 +316,7 @@ impl Mini {
             Zone::Mouth => &TAP_MOUTH,
             Zone::Chin => &TAP_BODY,
             Zone::Paw => &TAP_PAW,
-            Zone::Star => &TAP_STAR,
+            Zone::Zip => &TAP_ZIP,
             Zone::Cable => &TAP_CABLE,
             Zone::Body => &TAP_BODY,
         };
@@ -377,7 +370,7 @@ impl Mini {
                 (_, Some((x, y))) if happy_mood => {
                     face.eyes = if blinking { Eyes::Closed } else { Eyes::Open };
                     let step = |d: f32, max: i32| ((d / 40.0).round() as i32).clamp(-max, max);
-                    face.look = (step(x - 209.0, 2), step(y - 180.0, 1));
+                    face.look = (step(x - 209.0, 2), step(y - 201.0, 1));
                 }
                 _ if happy_mood => face.eyes = if blinking { Eyes::Closed } else { Eyes::Art },
                 // Worried or sad: she looks up at you, and peeks now and then.
@@ -430,7 +423,7 @@ mod tests {
         let f = m.frame(5600);
         assert!(f.blush && f.eyes == Eyes::Happy);
         m.leave();
-        rub(&mut m, 20000, 250.0);
+        rub(&mut m, 20000, 282.0);
         let f = m.frame(20600);
         assert!(f.sparkles && f.eyes == Eyes::Closed);
     }
@@ -443,10 +436,10 @@ mod tests {
         m.leave();
         rub(&mut m, 5600, 80.0);
         m.leave();
-        rub(&mut m, 6200, 250.0);
+        rub(&mut m, 6200, 282.0);
         let f = m.frame(6800);
         assert!(f.eyes == Eyes::Happy && !f.sparkles, "still the pat");
-        rub(&mut m, 20000, 250.0);
+        rub(&mut m, 20000, 282.0);
         assert!(m.frame(20600).sparkles);
     }
 
@@ -462,7 +455,7 @@ mod tests {
     #[test]
     fn each_part_answers_a_click_and_the_background_gives_a_new_line() {
         let mut m = secured();
-        for (i, (x, y)) in [(130.0, 40.0), (100.0, 120.0), (209.0, 201.0), (209.0, 330.0)].into_iter().enumerate() {
+        for (i, (x, y)) in [(130.0, 40.0), (100.0, 120.0), (209.0, 225.0), (209.0, 330.0)].into_iter().enumerate() {
             let at = 10000 * (i as u64 + 1);
             assert!(!m.click(at, 0, x, y));
             assert!(!m.frame(at + 3000).line.is_empty());
@@ -477,7 +470,7 @@ mod tests {
     fn too_much_poking_annoys_her() {
         let mut m = secured();
         for i in 0..4 {
-            m.click(5000 + i * 200, 0, 209.0, 201.0);
+            m.click(5000 + i * 200, 0, 209.0, 225.0);
         }
         let f = m.frame(5700);
         assert!(f.sweat && f.eyes == Eyes::Squeeze);

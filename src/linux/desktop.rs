@@ -76,6 +76,13 @@ impl Tray {
             });
         }
     }
+    /// There's no bubble here, so the desktop's notifications carry the news.
+    pub fn offer_update(&self, build: u32) {
+        let body = format!("Build {build} is here. Open MiniNord and press Install Update.");
+        if let Ok(mut child) = std::process::Command::new("notify-send").args(["--app-name=MiniNord", "--icon=mininord", "Mini", &body]).spawn() {
+            std::thread::spawn(move || child.wait());
+        }
+    }
     pub fn reload_icons(&self) {
         if let Some(h) = &self.0 {
             h.update(|_| {});

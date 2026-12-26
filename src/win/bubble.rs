@@ -16,6 +16,8 @@ const LINGER_MS: u64 = 8000;
 
 struct State {
     mood: Mood,
+    /// Showing the update news rather than something about the mood.
+    news: bool,
     saying: usize,
     /// Set when the mood changes; the bubble waits a moment before showing, so
     /// states that flash past (start-up, reconnects) stay quiet.
@@ -25,6 +27,8 @@ struct State {
 }
 
 thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
+// Update news she still has to get across: kept until it's clicked.
+thread_local!(static PENDING: std::cell::Cell<Option<fn(HWND)>> = const { std::cell::Cell::new(None) });
 thread_local!(static SAID: RefCell<Vec<(Mood, usize)>> = const { RefCell::new(Vec::new()) });
 
 /// Something new to say for this mood.
@@ -50,7 +54,7 @@ pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
         if s.as_ref().is_some_and(|s| s.mood == mood) {
             return false;
         }
-        *s = Some(State { mood, saying: choose(mood), since: Instant::now(), owner, clicked });
+        *s = Some(State { mood, news: false, saying: choose(mood), since: Instant::now(), owner, clicked });
         true
     });
     if !changed {
@@ -64,6 +68,28 @@ pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
         } else {
             SetTimer(hwnd, TIMER, FRAME_MS, None);
         }
+    }
+}
+
+/// Show the update news now, and again after later good news until clicked.
+pub fn offer(owner: HWND, clicked: fn(HWND)) {
+    PENDING.set(Some(clicked));
+    show_news(owner);
+}
+
+fn show_news(owner: HWND) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let mood = s.as_ref().map_or(Mood::Off, |s| s.mood);
+        let clicked = s.as_ref().map_or(PENDING.get(), |s| Some(s.clicked));
+        if let Some(clicked) = clicked {
+            *s = Some(State { mood, news: true, saying: 0, since: Instant::now(), owner, clicked });
+        }
+    });
+    let hwnd = window();
+    unsafe {
+        ShowWindow(hwnd, SW_HIDE);
+        SetTimer(hwnd, TIMER, FRAME_MS, None);
     }
 }
 
@@ -109,7 +135,7 @@ fn anchor(owner: HWND) -> RECT {
     }
 }
 
-unsafe fn draw(hwnd: HWND, mood: Mood, saying: usize, t: u64, owner: HWND) {
+unsafe fn draw(hwnd: HWND, mood: Mood, news: bool, saying: usize, t: u64, owner: HWND) {
     let icon = anchor(owner);
     let mut info: MONITORINFO = std::mem::zeroed();
     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
@@ -122,7 +148,7 @@ unsafe fn draw(hwnd: HWND, mood: Mood, saying: usize, t: u64, owner: HWND) {
     let below = icon.top < (work.top + work.bottom) / 2;
     let x = (centre - w / 2).clamp(work.left, (work.right - w).max(work.left));
     let y = if below { icon.bottom.max(work.top) } else { icon.top.min(work.bottom) - h };
-    let art = render(mood, saying, t, (centre - x) / scale, below);
+    let art = render(mood, news, saying, t, (centre - x) / scale, below);
 
     let mut bi: BITMAPINFO = std::mem::zeroed();
     bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -154,22 +180,26 @@ unsafe fn draw(hwnd: HWND, mood: Mood, saying: usize, t: u64, owner: HWND) {
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let current = || STATE.with(|s| s.borrow().as_ref().map(|s| (s.mood, s.since, s.owner, s.clicked, s.saying)));
+    let current = || STATE.with(|s| s.borrow().as_ref().map(|s| (s.mood, s.since, s.owner, s.clicked, s.saying, s.news)));
     match msg {
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
         WM_TIMER => {
-            if let Some((mood, since, owner, _, saying)) = current() {
-                let persists = mood != Mood::Secured;
-                let delay = if matches!(mood, Mood::Off | Mood::Retry) { 1500 } else { 300 };
+            if let Some((mood, since, owner, _, saying, news)) = current() {
+                let persists = news || mood != Mood::Secured;
+                let delay = if !news && matches!(mood, Mood::Off | Mood::Retry) { 1500 } else { 300 };
                 let age = since.elapsed().as_millis() as u64;
                 if age >= delay {
                     if !persists && age - delay > LINGER_MS {
                         KillTimer(hwnd, TIMER);
                         ShowWindow(hwnd, SW_HIDE);
+                        // Good news is over, so she can mention the other.
+                        if PENDING.get().is_some() {
+                            show_news(owner);
+                        }
                     } else if busy_screen() {
                         ShowWindow(hwnd, SW_HIDE);
                     } else {
-                        draw(hwnd, mood, saying, age - delay, owner);
+                        draw(hwnd, mood, news, saying, age - delay, owner);
                         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                     }
                 }
@@ -177,8 +207,14 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             return 0;
         }
         WM_LBUTTONUP => {
-            if let Some((mood, _, owner, clicked, _)) = current() {
-                if matches!(mood, Mood::Off | Mood::Retry) {
+            if let Some((mood, _, owner, clicked, _, news)) = current() {
+                if news {
+                    KillTimer(hwnd, TIMER);
+                    ShowWindow(hwnd, SW_HIDE);
+                    if let Some(open) = PENDING.take() {
+                        open(owner);
+                    }
+                } else if matches!(mood, Mood::Off | Mood::Retry) {
                     clicked(owner);
                 } else {
                     KillTimer(hwnd, TIMER);
