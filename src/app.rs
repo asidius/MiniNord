@@ -872,6 +872,7 @@ impl App {
     /// Put a look on everything: the window, the tray icon and her bubbles.
     fn restyle(&mut self, vinyl: bool) {
         crate::icon::set_vinyl(vinyl);
+        platform::app_icon(vinyl);
         if let Some(w) = &self.window {
             dress(w);
         }
@@ -1185,6 +1186,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let (tx, rx) = channel();
     let worker = std::thread::spawn(move || platform::run_engine(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
     crate::icon::set_vinyl(config::load_vinyl());
+    platform::app_icon(config::load_vinyl());
     let tray = Tray::new(|event| {
         // Can't wait for the event loop: Windows kills us once this returns.
         #[cfg(windows)]

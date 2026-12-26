@@ -44,7 +44,7 @@ header('start','GET STARTED','three steps')
 header('use','USING IT','three tabs and a tray icon')
 header('squad','THE SQUAD','each one guards a setting')
 header('mini','PLAY WITH MINI','pet her, poke her')
-header('omarchy','OMARCHY THEME','for Omarchy 4')
+header('omarchy','MINI FOR OMARCHY','chat and desktop sprite')
 header('chat','TALK TO MINI','local AI, nothing sent online')
 header('help','HELP','quick fixes')
 

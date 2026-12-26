@@ -237,10 +237,8 @@ def squared(c, size):
     return np.array(out)
 
 
-(OUT / "big").mkdir(exist_ok=True)
 for name in (n for row in NAMES for n in row):
     c = squad(name)
-    save(f"big/{name}.png", c)
     if name not in ("magical", "transform"):
         save(f"story/{name}.png", squared(c, 224))
 
@@ -267,6 +265,14 @@ for pose, name in (("secured", "mascot"), ("worried", "mascot_worried"), ("sad",
     face = face.resize((80, 80), Image.BOX).convert("RGBA")
     face.putalpha(face.getchannel("A").point(lambda a: 255 if a >= 128 else 0))
     (OUT / f"{name}.rgba").write_bytes(face.tobytes())
+
+# --- the app icon: her head and paws, framed like linux/mininord.png -----------
+art = Image.open(OUT / "story/secured.png").convert("RGBA")
+art = art.crop(art.getbbox())
+side = max(art.size)
+icon = Image.new("RGBA", (side, side))
+icon.alpha_composite(art, ((side - art.width) // 2, side - art.height))
+icon.resize((256, 256), Image.LANCZOS).save(OUT / "icon.png", optimize=True)
 
 # --- a picture of everything, to check by eye ------------------------------------
 def place(part, pose):

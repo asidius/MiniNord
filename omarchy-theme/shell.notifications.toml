@@ -1,7 +1,0 @@
-[notifications]
-background       = "#090c13"
-background-alpha = 1.0
-text             = "#c8d3ee"
-border           = "#4687ff"
-border-alpha     = 1.0
-countdown        = "#4687ff"

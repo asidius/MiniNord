@@ -205,6 +205,21 @@ pub fn pick_exe() -> Option<String> {
     None
 }
 
+pub fn app_icon(vinyl: bool) {
+    // The launcher, dock and title bars show the icon the package installed. In
+    // Vinyl, a copy of hers in the user's own icon folder takes its place.
+    const VINYL: &[u8] = include_bytes!("../../assets/vinyl/icon.png");
+    let env = |k| std::env::var_os(k).map(std::path::PathBuf::from);
+    let Some(data) = env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))) else { return };
+    let dir = data.join("icons/hicolor/256x256/apps");
+    let file = dir.join("mininord.png");
+    if vinyl {
+        let _ = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, VINYL));
+    } else if std::fs::read(&file).is_ok_and(|b| b == VINYL) {
+        let _ = std::fs::remove_file(&file);
+    }
+}
+
 pub fn pick_logo() -> Option<String> {
     let dialogs: [(&str, &[&str]); 2] = [("zenity", &["--file-selection", "--file-filter=Images | *.png *.ico"]), ("kdialog", &["--getopenfilename", ".", "*.png *.ico"])];
     let (name, args) = dialogs.into_iter().find(|(n, _)| std::path::Path::new("/usr/bin").join(n).exists())?;

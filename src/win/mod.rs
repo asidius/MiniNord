@@ -77,3 +77,6 @@ pub fn extract(name: &str, data: &[u8]) -> Result<std::path::PathBuf, String> {
     std::fs::write(&path, data).map_err(|e| format!("Can't write {name}: {e}"))?;
     Ok(path)
 }
+
+/// The taskbar and shortcuts use the icon built into the exe.
+pub fn app_icon(_vinyl: bool) {}

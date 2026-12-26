@@ -94,74 +94,30 @@ A sleeping guardian means that setting is off. **Squad** also has **Allow local 
 | Stay up late, stay connected for hours, or open her on a holiday | Has something to say about it |
 
 <a name="omarchy"></a>
-<p><img src="docs/h-omarchy.png" alt="Omarchy theme" width="100%"></p>
+<p><img src="docs/h-omarchy.png" alt="Mini for Omarchy" width="100%"></p>
 
-For Omarchy 4. Pick one.
-
-| Theme only | Full |
-|:-:|:-:|
-| ![Theme only](omarchy-theme/preview.png) | ![Full version](omarchy-theme/full/preview.png) |
-| Omarchy's bar in Mini's colours | Mini's own bar, VPN status, meters and local AI chat |
-
-<sub>Renders, not screenshots.</sub>
+Mini's chat, agent and desktop sprite can be added to Omarchy 4. Your theme and bar stay as they are.
 
 ```sh
-# Theme only
-curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
-
-# Full
-curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/install.sh | sh
 ```
 
-### Vinyl style
+Add `sh -s -- --vinyl` in place of `sh` for the Vinyl style. [More, and how to remove it](omarchy/README.md).
 
-Mini's other look: brown hair, autumn eyes, tanned skin, on worn records.
-
-![Vinyl style](omarchy-theme/vinyl/preview.png)
-
-```sh
-# Full, in Vinyl
-curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh -s -- --vinyl
-```
-
-`sh -s -- --vinyl` also works on the theme-only line. In the app (Windows and Arch), switch it under **Squad > Vinyl style**; the full Omarchy install sets this for you. Run an installer without `--vinyl` to go back.
-
-<details>
-<summary><b>Everything in each version, and how to undo</b></summary>
-
-| | Theme only | Full |
-|---|:-:|:-:|
-| Top bar | Omarchy's, recoloured | Mini's |
-| Colours, four wallpapers, square blue borders | yes | yes |
-| Bar, launcher, menu and notification colours | yes | yes |
-| Mascot menu button, square workspaces, uppercase clock | | yes |
-| VPN status, CPU/MEM/BAT meters | | yes |
-| Corner brackets: focused window, menu, notifications, volume | | yes |
-| Mascot in `fastfetch` and new terminals | | yes |
-| [Talk to Mini](#chat): local AI chat, reactions, actions, desktop sprite | | yes |
-
-**Undo the full version** (restores your bar and `fastfetch` config; the theme stays)
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/uninstall.sh | sh
-```
-
-Run an install command again to update, or after Omarchy updates. The full version runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country, server name and VPN commands need the latest MiniNord app. Not yet tested on a real Omarchy desktop.
-
-</details>
+In the app (Windows and Arch), the Vinyl style is under **Squad > Vinyl style**: brown hair, autumn eyes, tanned skin, on worn records. The app icon follows it on Arch.
 
 <a name="chat"></a>
 <p><img src="docs/h-chat.png" alt="Talk to Mini" width="100%"></p>
 
-Mini can chat, react and run a few actions, using Claude, Gemini or a model on your own PC. Needs the **full** Omarchy theme.
+Mini can chat, react and run a few actions, using Claude, Gemini or a model on your own PC.
 
-![Mini chat, settings and sprite](omarchy-theme/chat.png)
+![Mini chat, settings and sprite](omarchy/chat.png)
 
-1. Install the full theme (above).
+1. Install the add-on (above).
 2. Open **Mini Settings** and pick her brain:
    - **Claude** or **Gemini**: sign in first from the robot button in Omarchy's bar. Chats leave your PC and count against your plan.
    - **Ollama**: press **Set up Ollama** (about 3-4 GB). Chats stay on your PC.
-3. Press **Super+Alt+M**, or right-click her head in the bar.
+3. Press **Super+Alt+M**, or click the desktop sprite.
 
 <details>
 <summary><b>Manual setup, settings and fixes</b></summary>
@@ -186,7 +142,7 @@ Press **Refresh** in Mini Settings. Any other model you pull shows up there too.
 ### Settings
 | Setting | Choices |
 |---|---|
-| Look | Bar popup, or desktop sprite (corner, size, one screen or all) |
+| Look | Popup, or desktop sprite (corner, size, one screen or all) |
 | Use | Claude, Gemini or Ollama |
 | FIX IT (in chat) | Opens Omarchy's agent in a terminal to troubleshoot, with full agent access |
 | Chat | on / off |
@@ -243,7 +199,7 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 
 From a clone on Arch: `cd linux && makepkg -si`.
 
-Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts; `tools/vinyl.py` then `tools/vinyl_theme.py` build the Vinyl style.
+Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts; `tools/vinyl.py` then `tools/vinyl_sprite.py` build the Vinyl style.
 
 **Third-party files** (`vendor/`, `assets/fonts/`)
 
