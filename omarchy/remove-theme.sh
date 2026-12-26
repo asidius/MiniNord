@@ -8,12 +8,13 @@ echo "Removing the old MiniNord theme..."
 
 # Copies of built-ins are only ours if they carry our brackets.
 for p in menu notifications osd clock; do
-  [ ! -f "$cfg/plugins/$user.$p/Brackets.qml" ] || omarchy plugin remove "$user.$p"
+  [ ! -f "$cfg/plugins/$user.$p/Brackets.qml" ] || omarchy plugin remove "$user.$p" --yes
 done
 for p in desk mascot meters vpn workspaces; do
   rm -rf "$cfg/plugins/mininord.$p"
 done
-if [ -f "$save/shell.json" ]; then
+# A shell installed since (Shibumi) owns shell.json: don't put the old one back.
+if [ -f "$save/shell.json" ] && ! grep -qs hancore.shibumi "$cfg/shell.json"; then
   [ ! -f "$cfg/shell.json" ] || cp "$cfg/shell.json" "$cfg/shell.json.before-mini-cleanup"
   cp "$save/shell.json" "$cfg/shell.json"
 fi
