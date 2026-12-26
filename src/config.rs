@@ -3,6 +3,18 @@ use crate::nord::{Country, Server};
 use serde::{Deserialize, Serialize};
 use std::{io::Write, path::{Path, PathBuf}};
 
+/// What the tray menu offers besides connecting and quitting.
+#[derive(Clone, Default, PartialEq)]
+pub struct TrayMenu {
+    /// Favourites and recent servers, by label.
+    pub picks: Vec<String>,
+    pub connected: bool,
+    pub paused: bool,
+}
+
+/// Minutes offered for a pause.
+pub const PAUSES: [u32; 3] = [5, 15, 60];
+
 /// What "Connect" picks when no server was chosen by hand.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 pub enum Target {
@@ -10,14 +22,26 @@ pub enum Target {
     Fastest,
     Country(u32, String),
     Server(Server),
+    /// Measured from this computer: anywhere, or in one country.
+    LowestPing(Option<(u32, String)>),
 }
 
 impl Target {
+    /// The country a server has to be in, if this asks for one.
+    pub fn country(&self) -> Option<u32> {
+        match self {
+            Target::Country(id, _) | Target::LowestPing(Some((id, _))) => Some(*id),
+            _ => None,
+        }
+    }
+
     pub fn label(&self) -> String {
         match self {
             Target::Fastest => "Fastest server".into(),
             Target::Country(_, n) => format!("Fastest in {n}"),
             Target::Server(s) => s.name.clone(),
+            Target::LowestPing(None) => "Lowest ping".into(),
+            Target::LowestPing(Some((_, n))) => format!("Lowest ping in {n}"),
         }
     }
 }
@@ -43,6 +67,12 @@ pub struct Settings {
     /// Last server that matched the default country, for when the block is on
     /// and Nord can't be asked.
     pub default_server: Option<Server>,
+    /// Starred in the server list, and offered in the tray menu.
+    pub favourites: Vec<Target>,
+    /// The last few servers connected to, newest first.
+    pub recent: Vec<Server>,
+    /// No speech bubbles or notifications from Mini.
+    pub quiet: bool,
 }
 
 impl Default for Settings {
@@ -61,6 +91,9 @@ impl Default for Settings {
             split_apps: Vec::new(),
             last_server: None,
             default_server: None,
+            favourites: Vec::new(),
+            recent: Vec::new(),
+            quiet: false,
         }
     }
 }

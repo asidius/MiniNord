@@ -1,5 +1,5 @@
 //! The user-session side: tray, auto start, single instance, app list.
-use crate::icon::Mood;
+use crate::{config::{TrayMenu, PAUSES}, icon::Mood};
 use ksni::blocking::TrayMethods;
 use std::{io::Write, os::unix::{fs::MetadataExt, net::{UnixListener, UnixStream}}, path::PathBuf, process::Command, sync::{Arc, OnceLock}};
 
@@ -12,6 +12,9 @@ pub enum TrayEvent {
     Connect,
     Disconnect,
     Shutdown,
+    Pick(usize),
+    Pause(u32),
+    Resume,
 }
 
 type Handler = Arc<dyn Fn(TrayEvent) + Send + Sync>;
@@ -21,6 +24,7 @@ struct Item {
     mood: Mood,
     busy: bool,
     tip: String,
+    menu: TrayMenu,
     handler: Handler,
 }
 
@@ -50,22 +54,38 @@ impl ksni::Tray for Item {
         (self.handler)(TrayEvent::Open)
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-        use ksni::menu::StandardItem;
-        let item = |label: &str, e: TrayEvent| StandardItem { label: label.into(), activate: Box::new(move |t: &mut Item| (t.handler)(e)), ..Default::default() }.into();
-        vec![item("Open MiniNord", TrayEvent::Open), item(if self.busy { "Disconnect" } else { "Connect" }, TrayEvent::Toggle), item("Quit", TrayEvent::Quit)]
+        use ksni::menu::{StandardItem, SubMenu};
+        fn item(label: &str, e: TrayEvent) -> ksni::MenuItem<Item> {
+            StandardItem { label: label.replace('_', "__"), activate: Box::new(move |t: &mut Item| (t.handler)(e)), ..Default::default() }.into()
+        }
+        let mut menu = vec![item("Open MiniNord", TrayEvent::Open), item(if self.busy { "Disconnect" } else { "Connect" }, TrayEvent::Toggle)];
+        if self.menu.paused {
+            menu.push(item("Resume now", TrayEvent::Resume));
+        }
+        if self.menu.connected {
+            let submenu = PAUSES.iter().map(|&m| item(&format!("{m} minutes"), TrayEvent::Pause(m))).collect();
+            menu.push(SubMenu { label: "Pause (VPN off)".into(), submenu, ..Default::default() }.into());
+        }
+        if !self.menu.picks.is_empty() {
+            menu.push(ksni::MenuItem::Separator);
+            menu.extend(self.menu.picks.iter().enumerate().map(|(i, l)| item(l, TrayEvent::Pick(i))));
+            menu.push(ksni::MenuItem::Separator);
+        }
+        menu.push(item("Quit", TrayEvent::Quit));
+        menu
     }
 }
 
 /// None when no tray host is running.
-pub struct Tray(Option<ksni::blocking::Handle<Item>>);
+pub struct Tray(Option<ksni::blocking::Handle<Item>>, std::cell::Cell<bool>);
 
 impl Tray {
     pub fn new(handler: impl Fn(TrayEvent) + Send + Sync + 'static) -> Tray {
         let handler: Handler = Arc::new(handler);
         let _ = HANDLER.set(handler.clone());
-        let item = Item { mood: Mood::Off, busy: false, tip: "MiniNord: not connected".into(), handler };
+        let item = Item { mood: Mood::Off, busy: false, tip: "MiniNord: not connected".into(), menu: TrayMenu::default(), handler };
         // Waybar may start after us, so don't give up without a host.
-        Tray(item.assume_sni_available(true).spawn().ok())
+        Tray(item.assume_sni_available(true).spawn().ok(), Default::default())
     }
     pub fn set(&self, mood: Mood, busy: bool, tip: &str) {
         if let Some(h) = &self.0 {
@@ -78,10 +98,21 @@ impl Tray {
     }
     /// There's no bubble here, so the desktop's notifications carry the news.
     pub fn offer_update(&self, version: &str) {
+        if self.1.get() {
+            return;
+        }
         let body = format!("Version {version} is here. Open MiniNord and press Install Update.");
         if let Ok(mut child) = std::process::Command::new("notify-send").args(["--app-name=MiniNord", "--icon=mininord", "Mini", &body]).spawn() {
             std::thread::spawn(move || child.wait());
         }
+    }
+    pub fn set_menu(&self, menu: TrayMenu) {
+        if let Some(h) = &self.0 {
+            h.update(|t| t.menu = menu);
+        }
+    }
+    pub fn set_quiet(&self, on: bool) {
+        self.1.set(on);
     }
     pub fn reload_icons(&self) {
         if let Some(h) = &self.0 {

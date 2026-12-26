@@ -1,6 +1,6 @@
 //! Notification area icon with a right-click menu.
 use super::{bubble, wide};
-use crate::icon::Mood;
+use crate::{config::{TrayMenu, PAUSES}, icon::Mood};
 use std::{cell::RefCell, ptr::null_mut};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
@@ -21,6 +21,9 @@ pub enum TrayEvent {
     Connect,
     /// Windows is shutting down or signing out. Handled before returning.
     Shutdown,
+    Pick(usize),
+    Pause(u32),
+    Resume,
 }
 
 struct State {
@@ -28,6 +31,7 @@ struct State {
     mood: Mood,
     busy: bool,
     tip: String,
+    menu: TrayMenu,
     taskbar_created: u32,
     handler: Box<dyn Fn(TrayEvent)>,
 }
@@ -95,22 +99,52 @@ fn data(hwnd: HWND, s: &State) -> NOTIFYICONDATAW {
     d
 }
 
-unsafe fn menu(hwnd: HWND, busy: bool) -> Option<TrayEvent> {
-    let m = CreatePopupMenu();
-    let items = [(1usize, "Open MiniNord"), (2, if busy { "Disconnect" } else { "Connect" }), (3, "Quit")];
-    for (id, label) in items {
-        let w = wide(label);
+unsafe fn menu(hwnd: HWND, busy: bool, extra: TrayMenu) -> Option<TrayEvent> {
+    const PICK: usize = 100;
+    const PAUSE: usize = 200;
+    let add = |m: HMENU, id: usize, label: &str| {
+        // A single & would underline the next letter.
+        let w = wide(&label.replace('&', "&&"));
         AppendMenuW(m, MF_STRING, id, w.as_ptr());
+    };
+    let line = |m: HMENU| {
+        AppendMenuW(m, MF_SEPARATOR, 0, std::ptr::null());
+    };
+    let m = CreatePopupMenu();
+    add(m, 1, "Open MiniNord");
+    add(m, 2, if busy { "Disconnect" } else { "Connect" });
+    if extra.paused {
+        add(m, 4, "Resume now");
     }
+    if extra.connected {
+        let sub = CreatePopupMenu();
+        for (i, minutes) in PAUSES.iter().enumerate() {
+            add(sub, PAUSE + i, &format!("{minutes} minutes"));
+        }
+        let w = wide("Pause (VPN off)");
+        AppendMenuW(m, MF_POPUP, sub as usize, w.as_ptr());
+    }
+    if !extra.picks.is_empty() {
+        line(m);
+        for (i, label) in extra.picks.iter().enumerate() {
+            add(m, PICK + i, label);
+        }
+        line(m);
+    }
+    add(m, 3, "Quit");
     let mut p = POINT { x: 0, y: 0 };
     GetCursorPos(&mut p);
     SetForegroundWindow(hwnd);
-    let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd, std::ptr::null());
+    let id = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, hwnd, std::ptr::null()) as usize;
+    // Submenus go with it.
     DestroyMenu(m);
     match id {
         1 => Some(TrayEvent::Open),
         2 => Some(TrayEvent::Toggle),
         3 => Some(TrayEvent::Quit),
+        4 => Some(TrayEvent::Resume),
+        i if (PICK..PICK + extra.picks.len()).contains(&i) => Some(TrayEvent::Pick(i - PICK)),
+        i if (PAUSE..PAUSE + PAUSES.len()).contains(&i) => Some(TrayEvent::Pause(PAUSES[i - PAUSE])),
         _ => None,
     }
 }
@@ -146,8 +180,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         event = Some(TrayEvent::Open);
     } else if msg == WM_TRAY && l as u32 == WM_RBUTTONUP {
         // Don't hold the borrow while the menu runs its own message loop.
-        let busy = STATE.with(|s| s.borrow().as_ref().is_some_and(|s| s.busy));
-        event = menu(hwnd, busy);
+        let (busy, extra) = STATE.with(|s| s.borrow().as_ref().map(|s| (s.busy, s.menu.clone())).unwrap_or_default());
+        event = menu(hwnd, busy, extra);
     } else {
         STATE.with(|s| {
             if let Some(s) = s.borrow().as_ref() {
@@ -184,15 +218,31 @@ impl Tray {
                 mood: Mood::Busy,
                 busy: false,
                 tip: "MiniNord: not connected".into(),
+                menu: TrayMenu::default(),
                 taskbar_created: RegisterWindowMessageW(tb.as_ptr()),
                 handler: Box::new(handler),
             };
             // Started elevated, Explorer's "I restarted" must be let through.
             ChangeWindowMessageFilterEx(hwnd, state.taskbar_created, MSGFLT_ALLOW, null_mut());
+            // And "show your window", from a second copy that isn't elevated.
+            // Nothing else is let through.
+            ChangeWindowMessageFilterEx(hwnd, WM_SHOW, MSGFLT_ALLOW, null_mut());
             Shell_NotifyIconW(NIM_ADD, &data(hwnd, &state));
             STATE.with(|s| *s.borrow_mut() = Some(state));
             Tray(hwnd)
         }
+    }
+
+    pub fn set_menu(&self, menu: TrayMenu) {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow_mut().as_mut() {
+                s.menu = menu;
+            }
+        });
+    }
+
+    pub fn set_quiet(&self, on: bool) {
+        bubble::quiet(on);
     }
 
     /// Have her say that a newer version is out.

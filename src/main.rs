@@ -2,6 +2,8 @@
 #![cfg_attr(feature = "demo", allow(dead_code, unused_imports))]
 
 mod app;
+mod clock;
+mod log;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod bubble;
 mod config;
@@ -32,6 +34,10 @@ fn main() {
     win::harden();
     let args: Vec<String> = std::env::args().collect();
     let has = |f: &str| args.iter().any(|a| a == f);
+    #[cfg(windows)]
+    if win::hand_over(&args) {
+        return;
+    }
     // The root service that does the networking on Linux.
     #[cfg(all(target_os = "linux", not(feature = "demo")))]
     if has("--daemon") {

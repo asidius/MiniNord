@@ -1,8 +1,8 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{config::{self, Settings, Target}, engine::{Command, Status}, icon::Mood, nord::{self, Country, Server}, mini, story, platform, update, platform::{Tray, TrayEvent}};
+use crate::{clock, config::{self, Settings, Target, TrayMenu}, engine::{Command, Status}, icon::Mood, log, nord::{self, Country, Server}, mini, story, platform, update, platform::{Tray, TrayEvent}};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{channel, Sender}}, time::{Duration, Instant}};
+use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{channel, Sender}}, time::{Duration, Instant, SystemTime}};
 
 /// Bumped to stop the internet check belonging to an old connection.
 static CHECK: AtomicU64 = AtomicU64::new(0);
@@ -42,6 +42,21 @@ struct App {
     ticker: slint::Timer,
     /// Waiting for the tunnel to come down before doing this.
     after_off: Option<After>,
+    /// What the current connection was asked for, to go back to after a pause.
+    requested: Target,
+    /// When the pause ends. Wall clock, so time asleep counts.
+    paused: Option<SystemTime>,
+    /// When the current server connected, and the address it gives us.
+    since: Option<Instant>,
+    ip: Option<String>,
+    /// Automatic server changes since traffic last got through.
+    switches: u32,
+    /// Runs the pause countdown and the connection details.
+    clockwork: slint::Timer,
+    /// Occasions already clicked past, with the day of the month.
+    remarked: Vec<(&'static str, u32)>,
+    /// The tray menu as last built, and what each of its picks connects to.
+    menu: RefCell<(TrayMenu, Vec<Target>)>,
 }
 
 #[derive(Clone, Copy)]
@@ -66,6 +81,7 @@ pub fn refused(kept: Settings, why: String) {
         s.boot_block = kept.boot_block;
         config::save(&a.settings);
         a.message = why;
+        a.paused = None;
         a.refresh();
     });
 }
@@ -88,7 +104,64 @@ fn later(f: impl FnOnce(&mut App) + Send + 'static) {
 }
 
 fn row(title: impl Into<SharedString>, detail: impl Into<SharedString>, kind: i32, id: i32, default: bool) -> Row {
-    Row { title: title.into(), detail: detail.into(), kind, id, default, tag: SharedString::new(), load: -1 }
+    Row { title: title.into(), detail: detail.into(), kind, id, default, tag: SharedString::new(), load: -1, can_fav: false, fav: false }
+}
+
+/// The same choice, even if a server's load has changed since.
+fn same(a: &Target, b: &Target) -> bool {
+    match (a, b) {
+        (Target::Server(x), Target::Server(y)) => x.hostname == y.hostname,
+        (Target::Country(x, _), Target::Country(y, _)) => x == y,
+        _ => a == b,
+    }
+}
+
+/// Favourites first, then the latest servers that aren't already among them.
+fn picks(s: &Settings) -> Vec<(String, Target)> {
+    let mut out: Vec<(String, Target)> = s.favourites.iter().take(8).map(|t| (t.label(), t.clone())).collect();
+    let recent = s.recent.iter().map(|r| Target::Server(r.clone())).filter(|t| !s.favourites.iter().any(|f| same(f, t)));
+    out.extend(recent.take(3).map(|t| (format!("Recent: {}", t.label()), t)));
+    out
+}
+
+/// Newest first, one entry per server, five at most.
+fn remember(recent: &mut Vec<Server>, server: &Server) {
+    recent.retain(|r| r.hostname != server.hostname);
+    recent.insert(0, Server { ping: None, ..server.clone() });
+    recent.truncate(5);
+}
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..=999_999 => format!("{} KB", bytes / 1000),
+        1_000_000..=999_999_999 => format!("{} MB", bytes / 1_000_000),
+        _ => format!("{:.1} GB", bytes as f64 / 1e9),
+    }
+}
+
+fn clock_text(secs: u64) -> String {
+    if secs >= 3600 {
+        format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+    } else {
+        format!("{}:{:02}", secs / 60, secs % 60)
+    }
+}
+
+fn os_name() -> String {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let cmd = crate::win::system32().join("cmd.exe");
+        let out = std::process::Command::new(cmd).args(["/c", "ver"]).creation_flags(0x0800_0000).output();
+        out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_else(|_| "Windows".into())
+    }
+    #[cfg(not(windows))]
+    {
+        let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+        let name = release.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).unwrap_or("Linux").trim_matches('"').to_string();
+        let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+        format!("{name}, kernel {}", kernel.trim())
+    }
 }
 
 /// Something that differs from one call to the next, to vary what Mini says.
@@ -104,32 +177,46 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
 
+/// Servers to move through by itself before leaving it to you.
+const SWITCHES: u32 = 2;
+
 const KIND_FASTEST: i32 = 0;
 const KIND_COUNTRY: i32 = 1;
 const KIND_SERVER: i32 = 2;
+const KIND_FAVOURITE: i32 = 3;
+const KIND_PING: i32 = 4;
 
 impl App {
     fn rows(&self) -> Vec<Row> {
         let q = self.search.to_lowercase();
         let target = &self.settings.default_target;
+        let starred = |t: &Target| self.settings.favourites.iter().any(|f| same(f, t));
         let mut out = Vec::new();
         if let Some((id, servers)) = &self.open {
             let (name, code) = self.countries.iter().find(|c| c.id == *id).map(|c| (c.name.clone(), c.code.clone())).unwrap_or_default();
-            out.push(Row { tag: code.as_str().into(), ..row(format!("Fastest in {name}"), "Picked by Nord", KIND_COUNTRY, *id as i32, matches!(target, Target::Country(c, _) if c == id)) });
+            let fastest = Target::Country(*id, name.clone());
+            out.push(Row { tag: code.as_str().into(), can_fav: true, fav: starred(&fastest), ..row(format!("Fastest in {name}"), "Picked by Nord", KIND_COUNTRY, *id as i32, same(target, &fastest)) });
+            out.push(Row { tag: code.as_str().into(), ..row(format!("Lowest ping in {name}"), "Measured from here", KIND_PING, *id as i32, matches!(target, Target::LowestPing(Some((c, _))) if c == id)) });
             for (i, s) in servers.iter().enumerate() {
                 if q.is_empty() || s.name.to_lowercase().contains(&q) || s.city.to_lowercase().contains(&q) || s.hostname.contains(&q) {
-                    out.push(Row { tag: code.as_str().into(), load: s.load as i32, ..row(&s.name, format!("{} {}%", s.city, s.load), KIND_SERVER, i as i32, matches!(target, Target::Server(t) if t.hostname == s.hostname)) });
+                    let this = Target::Server(s.clone());
+                    out.push(Row { tag: code.as_str().into(), load: s.load as i32, can_fav: true, fav: starred(&this), ..row(&s.name, format!("{} {}%", s.city, s.load), KIND_SERVER, i as i32, same(target, &this)) });
                 }
             }
         } else {
             if q.is_empty() {
-                out.push(Row { tag: "**".into(), ..row("Fastest server", "Anywhere", KIND_FASTEST, 0, *target == Target::Fastest) });
+                for (i, f) in self.settings.favourites.iter().enumerate() {
+                    out.push(Row { tag: "<3".into(), can_fav: true, fav: true, ..row(f.label(), "Favourite", KIND_FAVOURITE, i as i32, same(target, f)) });
+                }
+                out.push(Row { tag: "**".into(), ..row("Fastest server", "Anywhere, picked by Nord", KIND_FASTEST, 0, *target == Target::Fastest) });
+                out.push(Row { tag: "ms".into(), ..row("Lowest ping", "For gaming", KIND_PING, 0, *target == Target::LowestPing(None)) });
             }
             // Already alphabetical: `nord::countries` sorts them.
             let list: Vec<&Country> = self.countries.iter().filter(|c| q.is_empty() || c.name.to_lowercase().contains(&q) || c.code.to_lowercase() == q || c.cities.iter().any(|x| x.name.to_lowercase().contains(&q))).collect();
             for c in list {
                 let detail = if c.server_count == 1 { "1 server".into() } else { format!("{} servers", c.server_count) };
-                out.push(Row { tag: c.code.as_str().into(), ..row(&c.name, detail, KIND_COUNTRY, c.id as i32, matches!(target, Target::Country(id, _) if *id == c.id)) });
+                let fastest = Target::Country(c.id, c.name.clone());
+                out.push(Row { tag: c.code.as_str().into(), can_fav: true, fav: starred(&fastest), ..row(&c.name, detail, KIND_COUNTRY, c.id as i32, same(target, &fastest)) });
             }
         }
         out
@@ -154,7 +241,9 @@ impl App {
             },
         };
         let note = if mood == Mood::NoNet { " (no internet)" } else { "" };
+        let note = if self.paused.is_some() && self.status == Status::Off { " (paused)" } else { note };
         self.tray.set(mood, state != 0, &format!("MiniNord: {title}{note}"));
+        self.update_menu();
         let Some(w) = &self.window else { return };
         let (scene, tag, note) = match mood {
             Mood::Off => (0, "NOT CONNECTED · EXPOSED".to_string(), String::new()),
@@ -172,8 +261,10 @@ impl App {
         w.set_mood(scene);
         w.set_tag(tag.to_uppercase().into());
         // A new build is worth mentioning when nothing is going wrong.
-        let line = match &self.release {
-            Some(r) if !self.brushed_off && matches!(mood, Mood::Off | Mood::Secured) => story::update_ready(&update::show(r.version)),
+        let remark = self.occasion(mood);
+        let line = match (&self.release, remark) {
+            (Some(r), _) if !self.brushed_off && matches!(mood, Mood::Off | Mood::Secured) => story::update_ready(&update::show(r.version)),
+            (_, Some((_, _, remark))) => remark.to_string(),
             _ => story::lines(mood)[index % story::lines(mood).len()].to_string(),
         };
         self.face.borrow_mut().say(self.now(), mood, &line);
@@ -194,6 +285,9 @@ impl App {
         w.set_leak_protection(s.leak_protection);
         w.set_allow_lan(s.allow_lan);
         w.set_boot_block(s.boot_block);
+        w.set_quiet(s.quiet);
+        w.set_can_pause(self.status != Status::Off);
+        self.draw_details();
         w.set_split_enabled(s.split_enabled);
         w.set_custom_dns_on(s.custom_dns_on);
         w.set_split_apps(model(s.split_apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
@@ -211,6 +305,10 @@ impl App {
                 s.default_target = t;
             }
             self.message.clear();
+            self.paused = None;
+            self.switches = 0;
+            self.requested = s.default_target.clone();
+            log::add(&format!("connect: {}", self.requested.label()));
             let _ = self.engine.send(Command::Connect(s));
         }
         self.refresh();
@@ -220,13 +318,154 @@ impl App {
         if self.status == Status::Off {
             self.connect(None);
         } else {
+            self.paused = None;
+            log::add("disconnect");
             let _ = self.engine.send(Command::Disconnect);
         }
+    }
+
+    /// Drop the VPN, kill switch included, and come back by itself.
+    fn pause(&mut self, minutes: u32) {
+        if self.status == Status::Off {
+            return;
+        }
+        log::add(&format!("paused for {minutes} minutes"));
+        self.paused = Some(SystemTime::now() + Duration::from_secs(u64::from(minutes) * 60));
+        let _ = self.engine.send(Command::Disconnect);
+        self.refresh();
+    }
+
+    fn resume(&mut self) {
+        if self.paused.take().is_some() {
+            let back = self.requested.clone();
+            self.connect(Some(back));
+        }
+    }
+
+    /// Once a second.
+    fn second(&mut self) {
+        if let Some(until) = self.paused {
+            if SystemTime::now() >= until {
+                self.resume();
+            }
+        }
+        if self.window.as_ref().is_some_and(|w| !w.window().is_minimized()) {
+            self.draw_details();
+        }
+    }
+
+    fn hours_up(&self) -> u64 {
+        self.since.map_or(0, |s| s.elapsed().as_secs() / 3600)
+    }
+
+    /// Something about the date or the hour, when things are calm, until it's
+    /// clicked past.
+    fn occasion(&self, mood: Mood) -> Option<(&'static str, u32, &'static str)> {
+        if !matches!(mood, Mood::Off | Mood::Secured) {
+            return None;
+        }
+        let t = clock::now();
+        let (key, line) = story::occasion(t.month, t.day, t.hour, self.hours_up())?;
+        (!self.remarked.contains(&(key, t.day))).then_some((key, t.day, line))
+    }
+
+    /// The line under the picture: address, time, ping and data used.
+    fn draw_details(&self) {
+        let Some(w) = &self.window else { return };
+        let mut parts = Vec::new();
+        if let Some(until) = self.paused.filter(|_| self.status == Status::Off) {
+            let left = until.duration_since(SystemTime::now()).map_or(0, |d| d.as_secs());
+            parts.push(format!("PAUSED, VPN OFF · back in {}", clock_text(left)));
+        } else if let Status::Connected(s) = &self.status {
+            parts.extend(self.ip.clone());
+            parts.extend(self.since.map(|t| clock_text(t.elapsed().as_secs())));
+            parts.extend(s.ping.map(|p| format!("{p} ms")));
+            parts.extend(platform::traffic().map(|(rx, tx)| format!("↓{} ↑{}", size(rx), size(tx))));
+        }
+        w.set_details(parts.join(" · ").into());
+    }
+
+    fn update_menu(&self) {
+        let (labels, targets): (Vec<_>, Vec<_>) = picks(&self.settings).into_iter().unzip();
+        let menu = TrayMenu { picks: labels, connected: self.status != Status::Off, paused: self.paused.is_some() && self.status == Status::Off };
+        let mut last = self.menu.borrow_mut();
+        last.1 = targets;
+        if last.0 != menu {
+            last.0 = menu.clone();
+            self.tray.set_menu(menu);
+        }
+    }
+
+    fn pick_from_tray(&mut self, i: usize) {
+        let target = self.menu.borrow().1.get(i).cloned();
+        if let Some(t) = target {
+            if platform::has_key() {
+                self.connect(Some(t));
+            } else {
+                self.show();
+            }
+        }
+    }
+
+    fn toggle_favourite(&mut self, kind: i32, id: i32) {
+        if let Some(t) = self.target_of(kind, id) {
+            self.change(false, |s| {
+                let had = s.favourites.len();
+                s.favourites.retain(|f| !same(f, &t));
+                if s.favourites.len() == had {
+                    s.favourites.push(match t {
+                        Target::Server(x) => Target::Server(Server { ping: None, ..x }),
+                        other => other,
+                    });
+                }
+            });
+        }
+    }
+
+    /// Everything useful for working out what went wrong. No keys, no tokens,
+    /// none of your own addresses.
+    fn report(&self) -> String {
+        let s = &self.settings;
+        let on = |b: bool| if b { "on" } else { "off" };
+        let status = match &self.status {
+            Status::Off => "off".to_string(),
+            Status::Connecting(n) => format!("connecting to {n}"),
+            Status::Connected(x) => format!("connected to {} ({}), internet {}", x.name, x.city, match self.online {
+                Some(true) => "working",
+                Some(false) => "NOT working",
+                None => "not checked",
+            }),
+            Status::Waiting { reason, blocked } => format!("waiting: {reason}{}", if *blocked { " (blocked)" } else { "" }),
+        };
+        format!(
+            "MiniNord {} on {}\nStatus: {status}\nDefault: {}\nKill switch {}, leak protection {}, local network {}, block until connected {}\nStart at sign-in {}, auto connect {}, quiet {}\nCustom DNS: {}\nSplit tunnel {} ({} apps)\n\nRecent events:\n{}\n",
+            update::show(update::version()),
+            os_name(),
+            s.default_target.label(),
+            on(s.kill_switch), on(s.leak_protection), on(s.allow_lan), on(s.boot_block),
+            on(s.auto_start), on(s.auto_connect), on(s.quiet),
+            if s.custom_dns_on { s.custom_dns.as_str() } else { "off" },
+            on(s.split_enabled), s.split_apps.len(),
+            log::tail(80),
+        )
+    }
+
+    fn copy_report(&mut self) {
+        let text = self.report();
+        if let Some(w) = &self.window {
+            w.set_report(text.into());
+            w.invoke_copy_report_text();
+            self.update_note = "Report copied, paste it to send".into();
+        }
+        self.refresh();
     }
 
     fn target_of(&self, kind: i32, id: i32) -> Option<Target> {
         match kind {
             KIND_FASTEST => Some(Target::Fastest),
+            KIND_FAVOURITE => self.settings.favourites.get(id as usize).cloned(),
+            KIND_PING if id == 0 => Some(Target::LowestPing(None)),
+            KIND_PING => self.countries.iter().find(|c| c.id as i32 == id).map(|c| Target::LowestPing(Some((c.id, c.name.clone())))),
             KIND_COUNTRY => self.countries.iter().find(|c| c.id as i32 == id).map(|c| Target::Country(c.id, c.name.clone())),
             _ => self.open.as_ref().and_then(|(_, s)| s.get(id as usize)).map(|s| Target::Server(s.clone())),
         }
@@ -449,6 +688,10 @@ impl App {
             "allow-lan" => self.change(true, |s| s.allow_lan = on),
             "boot-block" => self.set_boot_block(on),
             "split" => self.change(false, |s| s.split_enabled = on),
+            "quiet" => {
+                self.tray.set_quiet(on);
+                self.change(false, |s| s.quiet = on)
+            }
             "custom-dns" => self.change(true, |s| s.custom_dns_on = on),
             _ => {}
         }
@@ -497,10 +740,12 @@ impl App {
 
     fn status_changed(&mut self, status: Status, warning: Option<String>) {
         if let Status::Connected(server) = &status {
-            self.settings.last_server = Some(server.clone());
-            if matches!(&self.settings.default_target, Target::Country(id, _) if server.country_id == *id) {
-                self.settings.default_server = Some(server.clone());
+            let kept = Server { ping: None, ..server.clone() };
+            remember(&mut self.settings.recent, &kept);
+            if self.settings.default_target.country() == Some(server.country_id) {
+                self.settings.default_server = Some(kept.clone());
             }
+            self.settings.last_server = Some(kept);
             config::save(&self.settings);
         }
         self.message = warning.unwrap_or_default();
@@ -511,6 +756,17 @@ impl App {
         }
         if status != self.status {
             self.online = None;
+            self.ip = None;
+            self.since = matches!(status, Status::Connected(_)).then(Instant::now);
+            log::add(&match &status {
+                Status::Off => "off".to_string(),
+                Status::Connecting(n) => format!("connecting: {n}"),
+                Status::Connected(s) => format!("connected: {} ({})", s.name, s.city),
+                Status::Waiting { reason, blocked } => format!("waiting: {reason}{}", if *blocked { " (blocked)" } else { "" }),
+            });
+            if !self.message.is_empty() {
+                log::add(&format!("note: {}", self.message));
+            }
             let id = CHECK.fetch_add(1, Ordering::SeqCst) + 1;
             if matches!(status, Status::Connected(_)) {
                 watch_internet(id);
@@ -530,11 +786,44 @@ impl App {
         }
     }
 
+    /// The result of checking the current connection.
+    fn internet(&mut self, id: u64, ok: bool) {
+        if self.online == Some(ok) {
+            return;
+        }
+        log::add(if ok { "internet working" } else { "no internet through this server" });
+        if ok {
+            self.switches = 0;
+            if self.ip.is_none() {
+                std::thread::spawn(move || {
+                    let ip = nord::public_ip();
+                    later(move |a| {
+                        if CHECK.load(Ordering::SeqCst) == id {
+                            a.ip = ip;
+                            a.draw_details();
+                        }
+                    });
+                });
+            }
+        } else if self.switches < SWITCHES && platform::network_up() {
+            // Only worth it while the network underneath is there.
+            self.switches += 1;
+            log::add(&format!("trying another server ({} of {SWITCHES})", self.switches));
+            let _ = self.engine.send(Command::NextServer);
+        }
+    }
+
     fn now(&self) -> u64 {
         self.clock.elapsed().as_millis() as u64
     }
 
     fn next_line(&mut self) {
+        // The first click past the update news leaves a remark still to be said.
+        if self.release.is_none() || self.brushed_off {
+            if let Some((key, day, _)) = self.said.get().and_then(|(mood, _)| self.occasion(mood)) {
+                self.remarked.push((key, day));
+            }
+        }
         // Clicking past the update news shows her usual lines again.
         self.brushed_off = self.release.is_some();
         if let Some((mood, last)) = self.said.get() {
@@ -681,6 +970,7 @@ fn watch_internet(id: u64) {
             if ok || misses == 2 {
                 later(move |a| {
                     if current() {
+                        a.internet(id, ok);
                         a.online = Some(ok);
                         if ok && a.checked.is_some_and(|c| c.1) {
                             a.check_update(false);
@@ -695,6 +985,7 @@ fn watch_internet(id: u64) {
             if misses == 2 {
                 // Slower to work out than to notice, so it follows.
                 let fault = diagnose();
+                log::add(fault);
                 later(move |a| {
                     if current() && a.online == Some(false) {
                         a.message = fault.into();
@@ -746,6 +1037,7 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     w.on_logout(|| {
         with(|a| {
             a.after_off = Some(After::SignOut);
+            a.paused = None;
             let _ = a.engine.send(Command::Disconnect);
         })
     });
@@ -788,6 +1080,9 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
             }
         })
     });
+    w.on_toggle_favourite(|kind, id| later(move |a| a.toggle_favourite(kind, id)));
+    w.on_pause(|minutes| with(|a| a.pause(minutes as u32)));
+    w.on_copy_report(|| later(App::copy_report));
     w.on_set_option(|name, on| with(|a| a.set_option(&name, on)));
     w.on_set_dns(|text| with(|a| a.set_dns(&text)));
     // The file dialog runs its own message loop, so the app isn't borrowed here.
@@ -871,6 +1166,9 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
         later(move |a| match event {
             TrayEvent::Open => a.show(),
             TrayEvent::Toggle => a.toggle(),
+            TrayEvent::Pick(i) => a.pick_from_tray(i),
+            TrayEvent::Pause(minutes) => a.pause(minutes),
+            TrayEvent::Resume => a.resume(),
             TrayEvent::Quit => a.quit(),
             TrayEvent::Connect if !platform::has_key() => a.show(),
             TrayEvent::Connect => a.connect(None),
@@ -886,7 +1184,10 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let settings = config::load();
     let auto = (settings.auto_connect || reconnect) && platform::has_key();
     update::tidy(settings.auto_start);
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None }));
+    tray.set_quiet(settings.quiet);
+    log::add(&format!("MiniNord {} started", update::show(update::version())));
+    let requested = settings.default_target.clone();
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None, requested, paused: None, since: None, ip: None, switches: 0, clockwork: Default::default(), remarked: Vec::new(), menu: Default::default() }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();
@@ -904,6 +1205,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     later(move |a| {
         a.fetch_countries();
         a.check_update(false);
+        a.clockwork.start(slint::TimerMode::Repeated, Duration::from_secs(1), || with(App::second));
         a.update_timer.start(slint::TimerMode::Repeated, Duration::from_secs(60), || with(App::check_update_if_due));
         if auto {
             a.connect(None);
@@ -917,6 +1219,26 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_offers_favourites_then_recent_servers() {
+        let server = |h: &str| Server { name: h.into(), hostname: h.into(), station: String::new(), load: 0, city: String::new(), country_id: 1, public_key: String::new(), ping: Some(9) };
+        let mut s = Settings::default();
+        for h in ["a", "b", "c", "d", "e", "f", "b"] {
+            remember(&mut s.recent, &server(h));
+        }
+        assert_eq!(s.recent.iter().map(|r| r.hostname.as_str()).collect::<Vec<_>>(), ["b", "f", "e", "d", "c"]);
+        assert!(s.recent.iter().all(|r| r.ping.is_none()));
+        s.favourites = vec![Target::Server(server("f")), Target::Country(1, "X".into())];
+        let labels: Vec<String> = picks(&s).into_iter().map(|p| p.0).collect();
+        assert_eq!(labels, ["f", "Fastest in X", "Recent: b", "Recent: e", "Recent: d"]);
+    }
+
+    #[test]
+    fn details_read_easily() {
+        assert_eq!((size(9_500), size(187_400_000), size(2_500_000_000)), ("9 KB".into(), "187 MB".into(), "2.5 GB".into()));
+        assert_eq!((clock_text(299), clock_text(3723)), ("4:59".into(), "1:02:03".into()));
+    }
 
     #[test]
     fn looks_for_updates_again_later_or_soon_after_a_failure() {

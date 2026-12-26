@@ -137,6 +137,12 @@ fn key(s: &str) -> Result<&str, String> {
     }
 }
 
+/// Bytes received and sent through the tunnel since it came up.
+pub fn traffic() -> Option<(u64, u64)> {
+    let read = |n: &str| std::fs::read_to_string(format!("/sys/class/net/{DEV}/statistics/{n}_bytes")).ok()?.trim().parse().ok();
+    Some((read("rx")?, read("tx")?))
+}
+
 /// Whether there's a route out to connect through.
 pub fn network_up() -> bool {
     ip("-4 route show default").is_ok_and(|out| !out.trim().is_empty())

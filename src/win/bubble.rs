@@ -29,6 +29,24 @@ struct State {
 thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
 // Update news she still has to get across: kept until it's clicked.
 thread_local!(static PENDING: std::cell::Cell<Option<fn(HWND)>> = const { std::cell::Cell::new(None) });
+thread_local!(static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// No bubbles at all while on. What she'd say is still tracked, so switching
+/// back on picks up from the current state.
+pub fn quiet(on: bool) {
+    if QUIET.replace(on) == on {
+        return;
+    }
+    let hwnd = window();
+    unsafe {
+        if on {
+            KillTimer(hwnd, TIMER);
+            ShowWindow(hwnd, SW_HIDE);
+        } else if STATE.with(|s| s.borrow().as_ref().is_some_and(|s| !matches!(s.mood, Mood::Busy | Mood::Checking | Mood::Secured))) {
+            SetTimer(hwnd, TIMER, FRAME_MS, None);
+        }
+    }
+}
 thread_local!(static SAID: RefCell<Vec<(Mood, usize)>> = const { RefCell::new(Vec::new()) });
 
 /// Something new to say for this mood.
@@ -57,7 +75,7 @@ pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
         *s = Some(State { mood, news: false, saying: choose(mood), since: Instant::now(), owner, clicked });
         true
     });
-    if !changed {
+    if !changed || QUIET.get() {
         return;
     }
     let hwnd = window();
@@ -78,6 +96,9 @@ pub fn offer(owner: HWND, clicked: fn(HWND)) {
 }
 
 fn show_news(owner: HWND) {
+    if QUIET.get() {
+        return;
+    }
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let mood = s.as_ref().map_or(Mood::Off, |s| s.mood);

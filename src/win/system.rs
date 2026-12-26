@@ -108,6 +108,57 @@ pub fn set_auto_start(on: bool) -> Result<(), String> {
     }
 }
 
+fn elevated() -> bool {
+    use windows_sys::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
+            return false;
+        }
+        let mut info = TOKEN_ELEVATION { TokenIsElevated: 0 };
+        let mut len = 0;
+        let ok = GetTokenInformation(token, TokenElevation, (&mut info as *mut TOKEN_ELEVATION).cast(), std::mem::size_of::<TOKEN_ELEVATION>() as u32, &mut len);
+        CloseHandle(token);
+        ok != 0 && info.TokenIsElevated != 0
+    }
+}
+
+/// MiniNord needs administrator rights, but asking a running copy to show its
+/// window doesn't. So it starts without them and asks only when it has to.
+/// True if this copy should exit.
+pub fn hand_over(args: &[String]) -> bool {
+    const MARK: &str = "--elevated";
+    if elevated() || args.iter().any(|a| a == MARK) {
+        return false;
+    }
+    let has = |f: &str| args.iter().any(|a| a == f);
+    // These have work to do whether or not a copy is running.
+    if !["--connect", "--disconnect", "--cleanup", "--updated"].into_iter().any(has) {
+        let class = wide(super::tray::CLASS);
+        unsafe {
+            let w = FindWindowW(class.as_ptr(), std::ptr::null());
+            if !w.is_null() {
+                if !has("--tray") {
+                    let mut pid = 0;
+                    GetWindowThreadProcessId(w, &mut pid);
+                    AllowSetForegroundWindow(pid);
+                    PostMessageW(w, super::tray::WM_SHOW, 0, 0);
+                }
+                return true;
+            }
+        }
+    }
+    let Ok(me) = std::env::current_exe() else { return false };
+    let path = wide(&me.to_string_lossy());
+    let verb = wide("runas");
+    // Only our own flags are passed on, none of which need quoting.
+    let known = ["--tray", "--connect", "--disconnect", "--cleanup", "--updated"];
+    let params = wide(&known.into_iter().filter(|f| has(f)).chain([MARK]).collect::<Vec<_>>().join(" "));
+    unsafe { windows_sys::Win32::UI::Shell::ShellExecuteW(null_mut(), verb.as_ptr(), path.as_ptr(), params.as_ptr(), std::ptr::null(), SW_SHOWNORMAL) };
+    // Refused or not, there is nothing this copy can do.
+    true
+}
+
 /// False if MiniNord already runs; its window is asked to show instead.
 pub fn acquire_single_instance() -> bool {
     unsafe {

@@ -3,7 +3,7 @@ import { Pixels } from "pixels.slint";
 import "../assets/fonts/JetBrainsMono-Regular.ttf";
 import "../assets/fonts/JetBrainsMono-Bold.ttf";
 
-export struct Row { title: string, detail: string, kind: int, id: int, default: bool, tag: string, load: int }
+export struct Row { title: string, detail: string, kind: int, id: int, default: bool, tag: string, load: int, can-fav: bool, fav: bool }
 
 // Near-black surfaces; the Nord blue is left as it is.
 global C {
@@ -365,6 +365,20 @@ export component MainWindow inherits Window {
     in property <bool> allow-lan;
     in property <bool> boot-block;
     in property <bool> split-enabled;
+    in property <bool> quiet;
+    in property <bool> can-pause;
+    in property <string> details;
+    in property <string> report;
+    callback toggle-favourite(int, int);
+    callback pause(int);
+    callback copy-report();
+    // Slint only copies from a text field, so the report goes through one.
+    public function copy-report-text() {
+        clipboard.text = root.report;
+        clipboard.select-all();
+        clipboard.copy();
+    }
+    clipboard := TextInput { x: -1000px; y: 0; width: 1px; height: 1px; single-line: false; }
     in property <bool> custom-dns-on;
     in-out property <string> custom-dns;
     callback set-dns(string);
@@ -543,6 +557,13 @@ export component MainWindow inherits Window {
                     clicked => { root.install-update(); }
                 }
             }
+            if root.details != "": Label {
+                height: 14px;
+                text: root.details;
+                color: C.dim;
+                font-size: 10px;
+                horizontal-alignment: center;
+            }
             Dialogue { line: root.line; note: root.note; }
             if root.mood == 1: VerticalLayout {
                 spacing: 8px;
@@ -588,6 +609,17 @@ export component MainWindow inherits Window {
                         if (root.mood == 0 || root.mood == 5) { root.tab = 1; } else { root.toggle(); }
                     }
                 }
+                if root.can-pause && root.mood != 0 && root.mood != 5: HorizontalLayout {
+                    height: 28px;
+                    spacing: 6px;
+                    for p in [ { label: "PAUSE 5M", minutes: 5 }, { label: "15M", minutes: 15 }, { label: "60M", minutes: 60 } ]: Button {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        min-width: 0;
+                        text: p.label;
+                        clicked => { root.pause(p.minutes); }
+                    }
+                }
             }
         }
 
@@ -631,14 +663,28 @@ export component MainWindow inherits Window {
                             border-color: C.line;
                             Label { text: r.tag; horizontal-alignment: center; font-size: 10px; font-weight: 700; color: C.blue; }
                         }
-                        Label { x: 48px; y: 7px; width: parent.width - 126px; height: 16px; text: r.title; font-weight: 700; }
-                        Label { x: 48px; y: 26px; width: r.load >= 0 ? parent.width - 190px : parent.width - 126px; height: 13px; text: r.detail; color: C.dim; font-size: 10px; }
-                        if r.load >= 0: Load { x: parent.width - 132px; y: 29px; value: r.load; }
+                        Label { x: 48px; y: 7px; width: parent.width - 170px; height: 16px; text: r.title; font-weight: 700; }
+                        Label { x: 48px; y: 26px; width: r.load >= 0 ? parent.width - 232px : parent.width - 170px; height: 13px; text: r.detail; color: C.dim; font-size: 10px; }
+                        if r.load >= 0: Load { x: parent.width - 176px; y: 29px; value: r.load; }
                         row-ta := TouchArea {
                             x: 0;
-                            width: parent.width - 76px;
+                            width: parent.width - (r.can-fav ? 118px : 76px);
                             mouse-cursor: pointer;
                             clicked => { root.pick(r.kind, r.id); }
+                        }
+                        if r.can-fav: Rectangle {
+                            x: parent.width - 114px;
+                            y: (parent.height - self.height) / 2;
+                            width: 36px;
+                            height: 24px;
+                            border-width: 1px;
+                            border-color: r.fav || fav-ta.has-hover ? C.blue : C.line;
+                            background: r.fav ? C.tint : C.bg;
+                            Label { text: "FAV"; color: r.fav ? C.blue : C.dim; font-size: 9px; font-weight: 700; horizontal-alignment: center; }
+                            fav-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-favourite(r.kind, r.id); }
+                            }
                         }
                         Rectangle {
                             x: parent.width - 72px;
@@ -792,33 +838,49 @@ export component MainWindow inherits Window {
                 Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 Toggle { title: "Block until connected"; hint: "No internet from start-up until the VPN is up"; on: root.boot-block; flipped(v) => { root.set-option("boot-block", v); } }
+                Toggle { title: "Quiet Mini"; hint: "No speech bubbles or notifications"; on: root.quiet; flipped(v) => { root.set-option("quiet", v); } }
                 HorizontalLayout {
                     spacing: 6px;
-                    for b[i] in [root.update-ready ? "INSTALL" : "UPDATE", "LOGO", "RESET LOGO", "SIGN OUT"]: Button {
+                    for b[i] in ["CUSTOM LOGO", "RESET LOGO", "SIGN OUT"]: Button {
                         horizontal-stretch: 1;
                         preferred-width: 0;
                         min-width: 0;
-                        primary: i == 0 && root.update-ready;
                         text: b;
                         clicked => {
-                            if (i == 0) {
-                                if (root.update-ready) { root.install-update(); } else { root.check-update(); }
-                            } else if (i == 1) {
-                                root.choose-logo();
-                            } else if (i == 2) {
-                                root.reset-logo();
-                            } else {
-                                root.logout();
-                            }
+                            if (i == 0) { root.choose-logo(); } else if (i == 1) { root.reset-logo(); } else { root.logout(); }
                         }
                     }
                 }
-                Label {
-                    height: 14px;
-                    text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
-                    color: C.dim;
-                    font-size: 10px;
+            }
+        }
+        if root.logged-in && root.tab == 2 && !root.split-view: VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                height: 30px;
+                spacing: 6px;
+                Button {
+                    horizontal-stretch: 1;
+                    preferred-width: 0;
+                    min-width: 0;
+                    primary: root.update-ready;
+                    text: root.update-ready ? "INSTALL UPDATE" : "CHECK UPDATE";
+                    clicked => {
+                        if (root.update-ready) { root.install-update(); } else { root.check-update(); }
+                    }
                 }
+                Button {
+                    horizontal-stretch: 1;
+                    preferred-width: 0;
+                    min-width: 0;
+                    text: "COPY REPORT";
+                    clicked => { root.copy-report(); }
+                }
+            }
+            Label {
+                height: 14px;
+                text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
+                color: C.dim;
+                font-size: 10px;
             }
         }
 

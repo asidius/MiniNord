@@ -50,13 +50,19 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 
 | Tab | What you do there |
 |---|---|
-| **Story** | Connect, disconnect, see how you're doing |
-| **Servers** | Pick a country or server, search, set your default |
-| **Squad** | All the settings |
+| **Story** | Connect, disconnect, pause for 5, 15 or 60 minutes, see your IP, time and data used |
+| **Servers** | Pick a country or server, search, set your default, mark favourites with **FAV** |
+| **Squad** | All the settings, updates and **Copy report** |
 
 **The tray icon tells you where you stand:**
 
 <p align="center"><img src="docs/tray.png" alt="Blue: secured. Grey: connected, no internet. Red: not connected." width="100%"></p>
+
+**Right-click the tray icon** for your favourites, the last servers you used, and pause.
+
+**Lowest ping** (top of **Servers**, or inside a country) times the nearby servers from your PC and takes the quickest. It can only measure while disconnected, so disconnect first, then pick it.
+
+**It looks after itself.** If a server passes no traffic, MiniNord moves to another, twice at most. After sleep it goes back to the same server. A pause lifts the kill switch until it reconnects.
 
 **Want it hands-off?** In **Squad**, turn on **Start with Windows** (**Start at login** on Linux) and **Auto connect**.
 
@@ -72,7 +78,7 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 | **Twins** | Split tunnel | Apps you choose skip the VPN |
 | **Translator** | Custom DNS | Use your own DNS, such as `9.9.9.9` |
 
-A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, your own tray logo, and updates. MiniNord checks for updates by itself and Mini tells you, in the app and in a speech bubble (a notification on Arch). Nothing installs until you press **Install Update**.
+A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, **Quiet Mini** (no bubbles or notifications), your own tray logo, and updates. MiniNord checks for updates by itself and Mini tells you, in the app and in a speech bubble (a notification on Arch). Nothing installs until you press **Install Update**.
 
 <a name="mini"></a>
 <p><img src="docs/h-mini.png" alt="Play with Mini" width="100%"></p>
@@ -85,6 +91,7 @@ A sleeping guardian means that setting is off. **Squad** also has **Allow local 
 | Click four times quickly | Gets cross |
 | Click beside her, or her text box | Says something new |
 | Leave her alone while secured | Dozes off |
+| Stay up late, stay connected for hours, or open her on a holiday | Has something to say about it |
 
 <a name="omarchy"></a>
 <p><img src="docs/h-omarchy.png" alt="Omarchy theme" width="100%"></p>
@@ -187,7 +194,8 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 | No internet | Open MiniNord and press **Disconnect**. That lifts the kill switch |
 | Some sites are slow or don't load | **Squad > Translator** on, enter `9.9.9.9`, **Apply** |
 | "Disconnect the NordVPN app first" | Close Nord's own app. Both use the same VPN address |
-| Windows asks for permission when you open it | It needs admin for the firewall. While it's running, use the tray icon instead: no prompt |
+| Windows asks for permission when you open it | It needs admin for the firewall, so it asks once when it starts. Opening it again while it runs doesn't ask |
+| Something went wrong | **Squad > Copy report**, then paste it wherever you're asking for help. No keys, tokens or your own IP in it |
 | Script or keybinding (Linux) | `mininord --connect`, `mininord --disconnect` |
 
 <details>
@@ -202,7 +210,7 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 
 **Limits**
 
-- The kill switch lifts when you disconnect or quit.
+- The kill switch lifts when you disconnect, pause or quit.
 - Without **Block until connected**, it does not cover the time between boot and sign-in.
 - After a crash the block stays on Arch until you connect or disconnect. On Windows, starting MiniNord lifts it unless it is about to auto connect.
 - If **Block until connected** ever leaves you offline, open MiniNord and press Disconnect, or turn the setting off.

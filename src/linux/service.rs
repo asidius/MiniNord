@@ -158,7 +158,8 @@ pub fn daemon() -> Result<(), String> {
                 Command::Disconnect | Command::Quit | Command::ForgetKey => engaged,
                 // The block stays, so nothing is exposed.
                 Command::Handover => engaged && !accepted.kill_switch,
-                Command::SetKey(_) => false,
+                // Moves between servers Nord itself listed.
+                Command::NextServer | Command::SetKey(_) => false,
             };
             let connecting = matches!(command, Command::Connect(_));
             if needs_password && !authorised(&peer) {

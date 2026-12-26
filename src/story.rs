@@ -6,6 +6,27 @@ pub fn update_ready(version: &str) -> String {
     format!("Ooh, version {version} is here! Press Install Update and I'll change into it.")
 }
 
+const CHRISTMAS: &str = "Merry Christmas! I'd wear the hat, but my ears have opinions.";
+const NEW_YEAR: &str = "Happy New Year! Same disguise, brand new me.";
+const VALENTINE: &str = "Happy Valentine's Day. I encrypted you a card. You can't read it.";
+const HALLOWEEN: &str = "Boo! Don't worry, the trackers can't see us either.";
+const LATE: &str = "It's very late... I'll keep watch, but you should sleep.";
+const LONG: &str = "Four hours and counting. Stretch your legs, I've got the door.";
+
+/// Something worth remarking on just now, and a name for it so that she only
+/// says it once. `hours` is how long the current connection has been up.
+pub fn occasion(month: u32, day: u32, hour: u32, hours: u64) -> Option<(&'static str, &'static str)> {
+    match (month, day) {
+        (12, 24..=26) => Some(("christmas", CHRISTMAS)),
+        (12, 31) | (1, 1) => Some(("new year", NEW_YEAR)),
+        (2, 14) => Some(("valentine", VALENTINE)),
+        (10, 31) => Some(("halloween", HALLOWEEN)),
+        _ if hours >= 4 => Some(("long", LONG)),
+        _ if hour < 4 => Some(("late", LATE)),
+        _ => None,
+    }
+}
+
 pub fn lines(mood: Mood) -> &'static [&'static str] {
     match mood {
         Mood::Off => &[
@@ -177,7 +198,7 @@ pub fn other(n: usize, last: Option<usize>, seed: usize) -> usize {
 #[cfg(test)]
 pub fn all() -> impl Iterator<Item = &'static str> {
     let moods = [Mood::Off, Mood::Busy, Mood::Checking, Mood::Secured, Mood::Retry, Mood::NoNet];
-    moods.into_iter().flat_map(|m| lines(m).iter()).chain([PATTED, EAR_RUBS, CHIN_RUBS, CHEEK_RUBS, COMFORTED, STARTLED, CROWN, EARS, RIBBONS, HAIR, EYES, NOSE, CHEEKS, MOUTH, PAWS, ZIP, CABLE, BODY, ANNOYED].into_iter().flat_map(|g| g.iter())).copied()
+    moods.into_iter().flat_map(|m| lines(m).iter()).chain([PATTED, EAR_RUBS, CHIN_RUBS, CHEEK_RUBS, COMFORTED, STARTLED, CROWN, EARS, RIBBONS, HAIR, EYES, NOSE, CHEEKS, MOUTH, PAWS, ZIP, CABLE, BODY, ANNOYED].into_iter().flat_map(|g| g.iter())).copied().chain([CHRISTMAS, NEW_YEAR, VALENTINE, HALLOWEEN, LATE, LONG])
 }
 
 /// A line for this mood, different from `last` when there is a choice.

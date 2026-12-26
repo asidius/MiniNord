@@ -32,6 +32,9 @@ pub struct Server {
     pub city: String,
     pub country_id: u32,
     pub public_key: String,
+    /// Milliseconds to reach it, when it was picked by measuring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ping: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -93,6 +96,7 @@ fn flatten(r: RawServer, country_id: u32) -> Option<Server> {
         station: r.station,
         load: r.load,
         public_key,
+        ping: None,
     })
 }
 
@@ -131,6 +135,13 @@ pub fn private_key(token: &str) -> Result<String, String> {
     v["nordlynx_private_key"].as_str().map(str::to_string).ok_or_else(|| "No VPN key on this account. Is the subscription active?".into())
 }
 
+/// The address websites see.
+pub fn public_ip() -> Option<String> {
+    let body = get(&format!("{BASE}/helpers/ips/insights"), None).ok()?;
+    let ip = serde_json::from_str::<serde_json::Value>(&body).ok()?.get("ip")?.as_str()?.to_string();
+    ip.parse::<std::net::IpAddr>().ok().map(|_| ip)
+}
+
 pub fn countries() -> Result<Vec<Country>, String> {
     let body = get(&format!("{BASE}/servers/countries"), None)?;
     let mut list: Vec<Country> = serde_json::from_str(&body).map_err(|e| format!("Unexpected country list: {e}"))?;
@@ -154,9 +165,41 @@ pub fn servers(country_id: Option<u32>, limit: u32) -> Result<Vec<Server>, Strin
     parse_servers(&get(&recommendations_url(country_id, limit), None)?, country_id.unwrap_or(0))
 }
 
+/// Time to open a connection to the server, the best of two tries.
+fn time_to(station: &str) -> Option<u32> {
+    let addr = std::net::SocketAddr::new(station.parse().ok()?, 443);
+    (0..2)
+        .filter_map(|_| {
+            let from = std::time::Instant::now();
+            std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(900)).ok()?;
+            Some(from.elapsed().as_millis() as u32)
+        })
+        .min()
+}
+
+/// Nearest first. Servers that don't answer keep Nord's order at the end.
+/// Only meaningful with no VPN up: through a tunnel it would time the exit.
+pub fn by_ping(list: Vec<Server>) -> Vec<Server> {
+    let timing: Vec<_> = list.iter().map(|s| { let station = s.station.clone(); std::thread::spawn(move || time_to(&station)) }).collect();
+    let pings = timing.into_iter().map(|t| t.join().unwrap_or(None));
+    nearest(list.into_iter().zip(pings).map(|(s, ping)| Server { ping, ..s }).collect())
+}
+
+fn nearest(mut list: Vec<Server>) -> Vec<Server> {
+    list.sort_by_key(|s| s.ping.unwrap_or(u32::MAX));
+    list
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nearest_first_and_silent_servers_last() {
+        let server = |h: &str, ping| Server { name: h.into(), hostname: h.into(), station: String::new(), load: 0, city: String::new(), country_id: 1, public_key: String::new(), ping };
+        let order: Vec<String> = nearest(vec![server("a", None), server("b", Some(40)), server("c", Some(8)), server("d", None)]).into_iter().map(|s| s.hostname).collect();
+        assert_eq!(order, ["c", "b", "a", "d"]);
+    }
 
     #[test]
     fn parses_nested_servers_and_skips_ones_without_a_key() {

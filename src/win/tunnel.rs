@@ -252,6 +252,18 @@ pub fn unblock() {
 
 /// Clear anything a crash or forced shutdown left behind. `hold` keeps the
 /// block, for a start that is about to connect.
+/// Bytes received and sent through the tunnel since it came up.
+pub fn traffic() -> Option<(u64, u64)> {
+    let name = wide("MiniNord");
+    unsafe {
+        let mut row: MIB_IF_ROW2 = std::mem::zeroed();
+        if ConvertInterfaceAliasToLuid(name.as_ptr(), &mut row.InterfaceLuid) != 0 || GetIfEntry2(&mut row) != 0 {
+            return None;
+        }
+        Some((row.InOctets, row.OutOctets))
+    }
+}
+
 /// Whether there's a route out to connect through.
 pub fn network_up() -> bool {
     underlay(0).is_some()

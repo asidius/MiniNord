@@ -12,6 +12,9 @@ pub enum TrayEvent {
     Quit,
     Connect,
     Shutdown,
+    Pick(usize),
+    Pause(u32),
+    Resume,
 }
 pub struct Tray;
 impl Tray {
@@ -21,6 +24,8 @@ impl Tray {
     pub fn set(&self, _: crate::icon::Mood, _: bool, _: &str) {}
     pub fn reload_icons(&self) {}
     pub fn offer_update(&self, _: &str) {}
+    pub fn set_menu(&self, _: crate::config::TrayMenu) {}
+    pub fn set_quiet(&self, _: bool) {}
 }
 pub struct Session {
     pub warning: Option<String>,
@@ -38,6 +43,9 @@ impl Session {
 }
 pub fn unblock() {}
 pub fn network_up() -> bool { true }
+pub fn traffic() -> Option<(u64, u64)> {
+    Some((187_400_000, 12_600_000))
+}
 pub fn cleanup_leftovers(_: bool) {}
 pub fn has_key() -> bool {
     crate::config::load_key().is_some()
