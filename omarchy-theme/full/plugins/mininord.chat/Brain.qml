@@ -1,13 +1,13 @@
 import QtQuick
 
-// Settings, the conversation and the local model. No Quickshell, so it can be tested alone.
+// Settings, the conversation and the model behind it. No Quickshell, so it can be tested alone.
 Item {
   id: brain
 
   readonly property var defaults: ({
     look: "popup", side: "right", size: "medium", onTop: false, monitor: "",
     chat: true, reactions: true, reactVpn: true, reactBattery: true, reactUpdates: true,
-    quiet: true, actions: false, model: "qwen3.5:4b", keep: "5m"
+    quiet: true, actions: false, brain: "auto", model: "qwen3.5:4b", keep: "5m"
   })
   property var cfg: defaults
   property string url: "http://127.0.0.1:11434"
@@ -19,6 +19,17 @@ Item {
   property alias messages: log
   // Set by the host: perform(kind, arg) returns { text, mood }.
   property var perform: function(kind, arg) { return null }
+
+  // Claude and Gemini CLIs on this computer, and Omarchy's default agent.
+  property var agents: []
+  property string agentDefault: ""
+  // Set by the host: ask(agent, persona, message, done(text, status)) and rescan().
+  property var ask: function(agent, persona, message, done) { done("", 127) }
+  property var rescan: function() {}
+  readonly property var names: ({ claude: "Claude", agy: "Gemini", ollama: "Ollama" })
+  // What answers: her own choice, else Omarchy's agent if she can use it.
+  readonly property string engine: cfg.brain !== "auto" ? cfg.brain
+    : agents.indexOf(agentDefault) >= 0 ? agentDefault : "ollama"
 
   signal changed()
 
@@ -48,7 +59,7 @@ Item {
   }
   function set(key, value) {
     if (cfg[key] === value) return
-    if (key === "model") unload()
+    if (key === "model" || (key === "brain" && value !== "ollama")) unload()
     var next = {}
     for (var k in cfg) next[k] = cfg[k]
     next[key] = value
@@ -103,6 +114,7 @@ Item {
       var done = perform(wanted.kind, wanted.arg)
       if (done) { say(done.text, done.mood); return }
     }
+    if (engine !== "ollama") { askAgent(); return }
     var history = [{ role: "system", content: persona }]
     for (var i = Math.max(0, log.count - 9); i < log.count; i++) {
       var m = log.get(i)
@@ -127,11 +139,33 @@ Item {
     })
   }
 
+  function askAgent() {
+    var who = engine
+    var talk = []
+    for (var i = Math.max(0, log.count - 9); i < log.count; i++) {
+      var m = log.get(i)
+      talk.push((m.who === "you" ? "User: " : "Mini: ") + m.text)
+    }
+    var message = talk.length === 1 ? log.get(log.count - 1).text
+      : "Our conversation so far:\n" + talk.join("\n") + "\nReply as Mini to the last message only."
+    busy = true
+    log.append({ who: "mini", text: "..." })
+    var at = log.count - 1
+    ask(who, persona, message, function(full, status) {
+      busy = false
+      var c = clean(full)
+      if (status === 0 && c.text) { mood = c.mood || "happy"; log.setProperty(at, "text", c.text); return }
+      mood = "worried"
+      log.setProperty(at, "text", status === 124 ? names[who] + " took too long. Ask me again?"
+        : "I couldn't reach " + names[who] + ". Sign in from the robot button in the bar, then ask again.")
+    })
+  }
+
   // A remark about something that happened; a canned line if the model can't answer quickly.
   function react(kind, what, done) {
     var fallback = pick(kind)
     var face = kind === "vpnOn" ? "happy" : kind === "vpnOff" ? "worried" : kind === "battery" ? "sad" : "magic"
-    if (!online || busy || remark.running || (cfg.quiet && fullscreen)) { done(fallback, face); return }
+    if (engine !== "ollama" || !online || busy || remark.running || (cfg.quiet && fullscreen)) { done(fallback, face); return }
     remark.start([{ role: "system", content: persona },
                   { role: "user", content: "Event: " + what + " Tell me in one very short sentence." }],
       function(part) {},
@@ -142,6 +176,7 @@ Item {
   }
 
   function refresh() {
+    rescan()
     var x = new XMLHttpRequest()
     x.onreadystatechange = function() {
       if (x.readyState !== XMLHttpRequest.DONE) return

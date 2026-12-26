@@ -83,23 +83,48 @@ Card {
       Switch { visible: root.cfg.look === "sprite"; label: "Stay above windows"; key: "onTop" }
 
       Head { text: "HER BRAIN" }
+      Row {
+        spacing: 6
+        Text { width: 104; height: 30; verticalAlignment: Text.AlignVCenter; text: "Use"; color: c.text; font.family: c.font; font.pixelSize: 13 }
+        Repeater {
+          model: root.brain.agents.concat(["ollama"])
+          delegate: Btn {
+            required property var modelData
+            label: root.brain.names[modelData]
+            on: root.brain.engine === modelData
+            onClicked: root.brain.set("brain", modelData)
+          }
+        }
+      }
       Text {
+        readonly property bool local: root.brain.engine === "ollama"
+        readonly property bool ready: root.brain.online && root.brain.models.length > 0
         width: parent.width
         wrapMode: Text.Wrap
-        text: !root.brain.online ? "Ollama isn't running. Press Set up Ollama."
-          : root.brain.models.length ? "Runs on this computer only." : "No model yet. Press Set up Ollama."
-        color: root.brain.online && root.brain.models.length ? c.dim : c.warn
+        text: root.brain.engine === "claude" ? "Chats go to Anthropic and count against your Claude plan."
+          : root.brain.engine === "agy" ? "Chats go to Google and count against your Google plan."
+          : !root.brain.online ? "Ollama isn't running. Press Set up Ollama."
+          : ready ? "Runs on this computer only." : "No model yet. Press Set up Ollama."
+        color: local && !ready ? c.warn : c.dim
         font.family: c.font; font.pixelSize: 12
       }
+      Text {
+        visible: root.brain.agents.length < 2
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: "Claude and Gemini show here once you set them up from the robot button in the bar."
+        color: c.dim
+        font.family: c.font; font.pixelSize: 11
+      }
       Choice {
-        visible: root.brain.models.length > 0
+        visible: root.brain.engine === "ollama" && root.brain.models.length > 0
         label: "Model"; key: "model"
         options: root.brain.models.map(function(n) { return [n, n] })
       }
-      Choice { label: "Unload after"; key: "keep"; options: [["1 min", "1m"], ["5 min", "5m"], ["30 min", "30m"]] }
+      Choice { visible: root.brain.engine === "ollama"; label: "Unload after"; key: "keep"; options: [["1 min", "1m"], ["5 min", "5m"], ["30 min", "30m"]] }
       Row {
         spacing: 8
-        Btn { label: "SET UP OLLAMA"; onClicked: root.setup() }
+        Btn { visible: root.brain.engine === "ollama"; label: "SET UP OLLAMA"; onClicked: root.setup() }
         Btn { label: "REFRESH"; onClicked: root.brain.refresh() }
       }
      }

@@ -140,19 +140,21 @@ Run an install command again to update, or after Omarchy updates. The full versi
 <a name="chat"></a>
 <p><img src="docs/h-chat.png" alt="Talk to Mini" width="100%"></p>
 
-Mini can chat, react and run a few actions using a model on your own PC. Needs the **full** Omarchy theme.
+Mini can chat, react and run a few actions, using Claude, Gemini or a model on your own PC. Needs the **full** Omarchy theme.
 
 ![Mini chat, settings and sprite](omarchy-theme/chat.png)
 
 1. Install the full theme (above).
-2. Open **Mini Settings** and press **Set up Ollama** (about 3-4 GB).
+2. Open **Mini Settings** and pick her brain:
+   - **Claude** or **Gemini**: sign in first from the robot button in Omarchy's bar. Chats leave your PC and count against your plan.
+   - **Ollama**: press **Set up Ollama** (about 3-4 GB). Chats stay on your PC.
 3. Press **Super+Alt+M**, or right-click her head in the bar.
 
 <details>
 <summary><b>Manual setup, settings and fixes</b></summary>
 
-### Set up by hand
-Instead of step 2, use the line for your graphics card:
+### Set up Ollama by hand
+Instead of the button, use the line for your graphics card:
 
 ```sh
 sudo pacman -S ollama-rocm   # AMD
@@ -172,6 +174,7 @@ Press **Refresh** in Mini Settings. Any other model you pull shows up there too.
 | Setting | Choices |
 |---|---|
 | Look | Bar popup, or desktop sprite (corner, size, screen) |
+| Use | Claude, Gemini or Ollama |
 | Chat | on / off |
 | Reactions | VPN changes, low battery, Omarchy updates |
 | Actions (off by default) | `open <app>`, volume, mute, lock, VPN connect/disconnect |
@@ -182,6 +185,7 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 
 ### If she doesn't answer
 - "Can't reach Ollama": run `systemctl status ollama`.
+- "Couldn't reach Claude" or Gemini: sign in from the robot button in the bar, then ask again.
 - "Don't have that model": run `ollama pull qwen3.5:4b`, then press **Refresh**.
 
 </details>

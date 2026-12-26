@@ -67,9 +67,42 @@ Item {
   }
   function wants(key) { return mind.cfg.reactions && mind.cfg[key] }
 
+  readonly property string agentScript: String(Qt.resolvedUrl("agent.sh")).replace("file://", "")
+  function scanAgents() { agentList.running = true }
+  function askAgent(agent, persona, message, done) {
+    asker.done = done
+    asker.command = ["sh", root.agentScript, agent, persona, message]
+    asker.running = true
+  }
+  Process {
+    id: agentList
+    command: ["sh", root.agentScript, "list"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var rows = text.split("\n")
+        mind.agentDefault = rows[0] || ""
+        mind.agents = (rows[1] || "").split(" ").filter(function(a) { return a !== "" })
+      }
+    }
+  }
+  Process {
+    id: asker
+    property var done: null
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var cut = text.lastIndexOf("\n")
+        var reply = asker.done
+        asker.done = null
+        if (reply) reply(text.slice(0, cut), Number(text.slice(cut + 1)))
+      }
+    }
+  }
+
   Brain {
     id: mind
     perform: root.perform
+    ask: root.askAgent
+    rescan: root.scanAgents
     onChanged: if (root.ready) file.setText(JSON.stringify(cfg, null, 2) + "\n")
     onFullscreenChanged: if (fullscreen && cfg.quiet) unload()
     Component.onCompleted: refresh()

@@ -11,7 +11,7 @@ Card {
   Theme { id: c }
 
   Text { x: 16; y: 14; text: "MINI"; color: c.blue; font.family: c.font; font.pixelSize: 15; font.bold: true }
-  Text { x: 66; y: 16; text: root.brain.online ? "local" : "offline"; color: root.brain.online ? c.dim : c.warn; font.family: c.font; font.pixelSize: 11 }
+  Text { x: 66; y: 16; text: root.brain.engine !== "ollama" ? root.brain.names[root.brain.engine].toLowerCase() : root.brain.online ? "local" : "offline"; color: root.brain.engine !== "ollama" || root.brain.online ? c.dim : c.warn; font.family: c.font; font.pixelSize: 11 }
   Row {
     anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 8 }
     spacing: 8
