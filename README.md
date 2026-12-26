@@ -112,13 +112,13 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 | | Theme only | Full |
 |---|:-:|:-:|
 | Top bar | Omarchy's, recoloured | Mini's |
-| Colours, five wallpapers, square blue borders | yes | yes |
+| Colours, four wallpapers, square blue borders | yes | yes |
 | Bar, launcher, menu and notification colours | yes | yes |
 | Mascot menu button, square workspaces, uppercase clock | | yes |
 | VPN status, CPU/MEM/BAT meters | | yes |
 | Corner brackets: focused window, menu, notifications, volume | | yes |
 | Mascot in `fastfetch` | | yes |
-| [Talk to Mini](#talk-to-mini-local-ai): local AI chat, reactions, actions, desktop sprite | | yes |
+| [Talk to Mini](#chat): local AI chat, reactions, actions, desktop sprite | | yes |
 
 **Undo the full version** (restores your bar and `fastfetch` config; the theme stays)
 
