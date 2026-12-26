@@ -13,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/insta
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/install.sh | sh -s -- --vinyl
 ```
 
-Open her with **Super+Alt+M**, or click the desktop sprite. **Mini Settings** is in the launcher. Run the command again to update.
+Click her face in the bar, press **Super+Alt+M**, or click the desktop sprite. Right-click the face (or use **Mini Settings** in the launcher) for settings. Works with Shibumi Shell. Run the command again to update.
 
 The installer also removes the MiniNord theme and bar from earlier versions, if you have them.
 

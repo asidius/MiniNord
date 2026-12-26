@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "mininord.bar",
+  "name": "Mini",
+  "version": "1.0.0",
+  "author": "asidius",
+  "description": "Mini's face in the bar: click to talk to her",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Mini",
+    "description": "Click to talk to Mini, right-click for her settings",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

@@ -219,7 +219,7 @@ Item {
       implicitWidth: her.width
       implicitHeight: her.height
       color: "transparent"
-      exclusionMode: ExclusionMode.Ignore
+      exclusiveZone: 0  // stay clear of the bar, whichever edge it is on
       WlrLayershell.layer: mind.cfg.onTop ? WlrLayer.Top : WlrLayer.Bottom
       WlrLayershell.namespace: "mininord-sprite"
       mask: Region { item: her.body }
@@ -236,7 +236,7 @@ Item {
     visible: root.panel !== ""
     anchors { top: true; bottom: true; left: true; right: true }
     color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
+    exclusiveZone: 0  // stay clear of the bar, whichever edge it is on
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "mininord-chat"
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
@@ -249,7 +249,7 @@ Item {
       readonly property bool beside: mind.cfg.look === "sprite"
       height: Math.min(520, parent.height - 60)
       x: !beside ? 10 : mind.cfg.side === "left" ? root.spriteWidth + 10 : parent.width - width - root.spriteWidth - 10
-      y: beside ? parent.height - height - 20 : 38
+      y: beside ? parent.height - height - 20 : 10
       onClosed: root.panel = ""
       onSettings: root.show("settings")
     }

@@ -30,11 +30,16 @@ for old in "$cfg/mininord-backup" "$cfg/themes/mininord" "$cfg/themes/mininord-v
 done
 
 mkdir -p "$cfg/plugins"
-rm -rf "$cfg/plugins/mininord.chat"
+rm -rf "$cfg/plugins/mininord.chat" "$cfg/plugins/mininord.bar"
 cp -r "$src/plugin" "$cfg/plugins/mininord.chat"
+cp -r "$src/bar" "$cfg/plugins/mininord.bar"
 [ -z "$vinyl" ] || cp -r "$src/vinyl/." "$cfg/plugins/mininord.chat/"
+[ -z "$vinyl" ] || cp "$src/vinyl/icon.png" "$cfg/plugins/mininord.bar/"
 [ -f "$cfg/shell.json" ] || cp "${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json" "$cfg/shell.json"
-jq '.plugins = (((.plugins // []) + [{id: "mininord.chat"}]) | unique_by(.id))' "$cfg/shell.json" >"$cfg/shell.json.new"
+# Her face goes in the bar's left (or top) section, unless you've moved it.
+jq '.plugins = (((.plugins // []) + [{id: "mininord.chat"}]) | unique_by(.id))
+  | if [.bar.layout // {} | .[] | .[] | .id? // .] | index("mininord.bar") then .
+    else .bar.layout.left += [{id: "mininord.bar"}] end' "$cfg/shell.json" >"$cfg/shell.json.new"
 mv "$cfg/shell.json.new" "$cfg/shell.json"
 omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
 
@@ -62,5 +67,5 @@ if [ -f "$bindings" ] && ! grep -q "omarchy-shell mininord chat" "$bindings"; th
 fi
 
 omarchy-restart-shell
-echo "Talk to Mini with Super+Alt+M. Set her up in Mini Settings."
+echo "Click Mini in the bar, or press Super+Alt+M. Right-click her for settings."
 echo "Undo: curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/uninstall.sh | sh"
