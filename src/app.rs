@@ -57,6 +57,8 @@ struct App {
     remarked: Vec<(&'static str, u32)>,
     /// The tray menu as last built, and what each of its picks connects to.
     menu: RefCell<(TrayMenu, Vec<Target>)>,
+    /// Programs listed to pick from for split tunnel.
+    running: Vec<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -291,6 +293,7 @@ impl App {
         w.set_split_enabled(s.split_enabled);
         w.set_custom_dns_on(s.custom_dns_on);
         w.set_split_apps(model(s.split_apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
+        w.set_running(model(self.running.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, s.split_apps.iter().any(|a| a.eq_ignore_ascii_case(p)))).collect()));
         w.set_country_open(self.open.is_some());
         w.set_list_title(self.open.as_ref().and_then(|(id, _)| self.countries.iter().find(|c| c.id == *id)).map(|c| c.name.clone()).unwrap_or_default().into());
         w.set_rows(model(self.rows()));
@@ -1094,9 +1097,8 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     w.on_list_running(|| {
         let apps = platform::running_apps();
         with(|a| {
-            if let Some(w) = &a.window {
-                w.set_running(model(apps.iter().map(|p| row(file_name(p), p.as_str(), 0, 0, false)).collect()));
-            }
+            a.running = apps;
+            a.refresh();
         })
     });
     w.on_add_app(|p| later(move |a| a.add_app(p.into())));
@@ -1187,7 +1189,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     tray.set_quiet(settings.quiet);
     log::add(&format!("MiniNord {} started", update::show(update::version())));
     let requested = settings.default_target.clone();
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None, requested, paused: None, since: None, ip: None, switches: 0, clockwork: Default::default(), remarked: Vec::new(), menu: Default::default() }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None, requested, paused: None, since: None, ip: None, switches: 0, clockwork: Default::default(), remarked: Vec::new(), menu: Default::default(), running: Vec::new() }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();

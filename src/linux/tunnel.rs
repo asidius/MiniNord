@@ -1,7 +1,7 @@
 //! WireGuard, routing, nftables kill switch and cgroup split tunnelling.
 use crate::{config::Settings, nord::{self, Server}};
 use base64::Engine as _;
-use std::{io::Write, net::Ipv4Addr, process::{Command, Stdio}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{io::Write, net::Ipv4Addr, process::{Command, Stdio}, sync::{Mutex, Once}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 const DEV: &str = "mininord";
 const MARK: &str = "51820"; // also the routing table number
@@ -115,6 +115,82 @@ pub fn app_of(pid: u32) -> Option<String> {
     Some(exe)
 }
 
+/// Electron apps such as Discord update into a new `app-1.2.3` folder; it is
+/// still the same app.
+fn unversioned(path: &str) -> String {
+    let version = |part: &str| part.strip_prefix("app-").is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()) && v.chars().all(|c| c.is_ascii_digit() || c == '.'));
+    path.split('/').map(|part| if version(part) { "app-*" } else { part }).collect::<Vec<_>>().join("/")
+}
+
+fn exclude(pid: u32, apps: &[String]) {
+    if app_of(pid).is_some_and(|a| apps.iter().any(|b| unversioned(b) == unversioned(&a))) {
+        let _ = std::fs::write(format!("{CGROUP}/cgroup.procs"), pid.to_string());
+    }
+}
+
+/// The excluded apps, shared with the thread that watches for new processes.
+static EXCLUDED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn set_excluded(apps: &[String]) {
+    *EXCLUDED.lock().unwrap() = apps.to_vec();
+    static WATCH: Once = Once::new();
+    if !apps.is_empty() {
+        WATCH.call_once(|| {
+            std::thread::spawn(|| watch(|pid| {
+                let apps = EXCLUDED.lock().unwrap();
+                if !apps.is_empty() {
+                    exclude(pid, &apps);
+                }
+            }));
+        });
+    }
+}
+
+/// Calls `started` as each program starts, from the kernel's process events.
+/// Sweeping alone is too slow: an app connects within moments of starting and
+/// then keeps using that connection, through the VPN.
+fn watch(started: impl Fn(u32)) {
+    // SAFETY: plain socket calls with a correctly sized address and buffers.
+    unsafe {
+        let fd = libc::socket(libc::PF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_CONNECTOR);
+        if fd < 0 {
+            return;
+        }
+        let mut addr: libc::sockaddr_nl = std::mem::zeroed();
+        addr.nl_family = libc::AF_NETLINK as u16;
+        addr.nl_groups = 1; // CN_IDX_PROC
+        // Netlink header, connector header, then PROC_CN_MCAST_LISTEN.
+        let mut ask = Vec::new();
+        for word in [40u32, 3, 0, 0, 1, 1, 0, 0] {
+            ask.extend(word.to_ne_bytes()); // len, DONE, seq, pid, idx, val, seq, ack
+        }
+        ask.extend(4u16.to_ne_bytes());
+        ask.extend(0u16.to_ne_bytes());
+        ask.extend(1u32.to_ne_bytes());
+        if libc::bind(fd, (&addr as *const libc::sockaddr_nl).cast(), std::mem::size_of::<libc::sockaddr_nl>() as u32) != 0 || libc::send(fd, ask.as_ptr().cast(), ask.len(), 0) < 0 {
+            libc::close(fd);
+            return;
+        }
+        let mut buf = [0u8; 4096];
+        loop {
+            let n = libc::recv(fd, buf.as_mut_ptr().cast(), buf.len(), 0);
+            if n < 0 {
+                // A burst can overflow the queue; the sweep picks up any missed.
+                match std::io::Error::last_os_error().raw_os_error() {
+                    Some(libc::ENOBUFS) | Some(libc::EINTR) => continue,
+                    _ => break,
+                }
+            }
+            let word = |at: usize| u32::from_ne_bytes(buf[at..at + 4].try_into().unwrap());
+            // PROC_EVENT_EXEC, with the process id after the event's header.
+            if n >= 60 && word(36) == 2 {
+                started(word(56));
+            }
+        }
+        libc::close(fd);
+    }
+}
+
 /// Move matching processes into the excluded group; their children follow.
 /// Connections opened before the move stay in the VPN until reopened.
 fn sweep(apps: &[String]) {
@@ -124,8 +200,8 @@ fn sweep(apps: &[String]) {
     for entry in dir.flatten() {
         let name = entry.file_name();
         let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
-        if !inside.contains(name.to_str().unwrap_or("")) && app_of(pid).is_some_and(|a| apps.contains(&a)) {
-            let _ = std::fs::write(format!("{CGROUP}/cgroup.procs"), pid.to_string());
+        if !inside.contains(name.to_str().unwrap_or("")) {
+            exclude(pid, apps);
         }
     }
 }
@@ -194,6 +270,7 @@ impl Session {
             std::thread::sleep(Duration::from_millis(200));
         }
         session.started = Instant::now();
+        set_excluded(&session.apps);
         sweep(&session.apps);
         Ok(session)
     }
@@ -208,6 +285,7 @@ impl Session {
             }
         }
         apply(self.rules)?;
+        set_excluded(&self.apps);
         sweep(&self.apps);
         Ok(())
     }
@@ -228,6 +306,7 @@ impl Session {
 /// With the kill switch on, traffic stays blocked until `unblock` is called.
 impl Drop for Session {
     fn drop(&mut self) {
+        set_excluded(&[]);
         routes_down();
         if !self.rules.kill_switch {
             unblock();
@@ -238,6 +317,23 @@ impl Drop for Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_update_folder_is_the_same_app() {
+        assert_eq!(unversioned("/home/a/.config/discord/app-1.0.177/Discord"), unversioned("/home/a/.config/discord/app-1.0.178/Discord"));
+        assert_ne!(unversioned("/opt/app-store/x"), unversioned("/opt/app-shop/x"));
+    }
+
+    /// Needs root on the host's own process namespace.
+    #[test]
+    #[ignore]
+    fn hears_programs_start() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || watch(move |pid| { let _ = tx.send(pid); }));
+        std::thread::sleep(Duration::from_millis(200));
+        let child = Command::new("/bin/true").spawn().unwrap().id();
+        assert!(std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(2)).ok()).any(|pid| pid == child));
+    }
 
     #[test]
     fn rules_block_only_when_asked() {

@@ -740,7 +740,7 @@ export component MainWindow inherits Window {
                 }
             }
             Label {
-                text: root.picking ? "Click an app to add it" : root.split-apps.length == 0 ? "No apps added" : "Bypassing the VPN";
+                text: root.picking ? "Add an app, then restart it" : root.split-apps.length == 0 ? "No apps added" : "Bypassing the VPN. Restart an app after adding it";
                 color: C.dim;
                 font-size: 11px;
             }
@@ -770,7 +770,7 @@ export component MainWindow inherits Window {
                             y: (parent.height - self.height) / 2;
                             width: 74px;
                             height: 28px;
-                            text: root.picking ? "ADD" : "REMOVE";
+                            text: !root.picking ? "REMOVE" : r.default ? "ADDED" : "ADD";
                             clicked => {
                                 if (root.picking) { root.add-app(r.detail); } else { root.remove-app(r.detail); }
                             }
