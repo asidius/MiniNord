@@ -161,7 +161,7 @@ Item {
     WlrLayershell.layer: mind.cfg.onTop ? WlrLayer.Top : WlrLayer.Bottom
     WlrLayershell.namespace: "mininord-sprite"
     mask: Region { item: her.body }
-    Sprite {
+    MiniSprite {
       id: her
       brain: mind
       onClicked: { if (root.panel === "chat") root.panel = ""; else root.show("chat") }

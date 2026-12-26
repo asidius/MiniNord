@@ -23,7 +23,7 @@ mkdir -p "$save" "$cfg/plugins" "$HOME/.config/fastfetch"
 [ -f "$cfg/shell.json" ] || cp "${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json" "$cfg/shell.json"
 [ -f "$save/shell.json" ] || cp "$cfg/shell.json" "$save/shell.json"
 
-rm -rf "$cfg/plugins/mininord.desk/mini-on.png" "$cfg/plugins/mininord.desk/mini-off.png"
+rm -rf "$cfg/plugins/mininord.chat/Sprite.qml" "$cfg/plugins/mininord.desk/mini-on.png" "$cfg/plugins/mininord.desk/mini-off.png"
 cp -r "$full"/plugins/. "$cfg/plugins/"
 omarchy-shell shell rescanPlugins >/dev/null || true
 
