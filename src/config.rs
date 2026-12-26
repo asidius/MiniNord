@@ -36,7 +36,6 @@ pub struct Settings {
     pub split_enabled: bool,
     pub split_apps: Vec<String>,
     /// Resolve through `custom_dns` instead of Nord's servers.
-    #[serde(alias = "google_fix")]
     pub custom_dns_on: bool,
     pub custom_dns: String,
     /// Last server that worked. Lets a reconnect happen without the API.
