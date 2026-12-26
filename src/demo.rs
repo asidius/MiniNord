@@ -79,3 +79,4 @@ pub fn running_apps() -> Vec<String> {
 }
 
 pub fn app_icon(_style: u8) {}
+pub fn own_title_bar() {}

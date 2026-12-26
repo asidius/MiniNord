@@ -1192,6 +1192,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let worker = std::thread::spawn(move || platform::run_engine(rx, |status, warning| later(move |a| a.status_changed(status, warning))));
     crate::icon::set_style(config::load_style());
     platform::app_icon(config::load_style());
+    platform::own_title_bar();
     let tray = Tray::new(|event| {
         // Can't wait for the event loop: Windows kills us once this returns.
         #[cfg(windows)]

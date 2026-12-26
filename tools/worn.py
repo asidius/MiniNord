@@ -87,15 +87,11 @@ def sleeve(style, bg, cream):
 
 
 def over(style, cream):
-    """Above everything: paper grain, the pressed cream edge and the fraying."""
+    """Above everything: paper grain and the fraying."""
     grain = np.zeros((H, W, 4), np.uint8)
     grain[..., :3] = cream
     grain[..., 3] = np.clip((noise(W, H) - 0.5) * 0.9, 0, 1) * 0.11 * 255
     out = Image.fromarray(grain)
-    lines = Image.new("RGBA", (W, H))
-    pen = ImageDraw.Draw(lines)
-    pen.rounded_rectangle((8, 8, W - 9, H - 9), 6, outline=(*cream, 56))
-    out.alpha_composite(lines)
     out.alpha_composite(framed(tinted(SRC / "edge_source.png", cream), 36, 14, W, H))
     return out
 

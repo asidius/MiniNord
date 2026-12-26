@@ -205,6 +205,28 @@ pub fn pick_exe() -> Option<String> {
     None
 }
 
+/// Mini draws her own title bar, so Omarchy's (floating windows get one) is turned
+/// off for her window. A config reload drops runtime rules, so it is set again then.
+pub fn own_title_bar() {
+    const RULE: &str = r#"if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ name = "mininord-own-titlebar", match = { class = "^mininord$" }, ["hyprbars:no_bar"] = true }) end"#;
+    let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") else { return };
+    let apply = || {
+        let _ = Command::new("hyprctl").args(["eval", RULE]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    };
+    apply();
+    let runtime = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_default());
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader};
+        let Ok(events) = std::os::unix::net::UnixStream::connect(runtime.join("hypr").join(sig).join(".socket2.sock")) else { return };
+        for line in BufReader::new(events).split(b'\n') {
+            let Ok(line) = line else { return };
+            if line.starts_with(b"configreloaded>>") {
+                apply();
+            }
+        }
+    });
+}
+
 pub fn app_icon(style: u8) {
     let env = |k| std::env::var_os(k).map(std::path::PathBuf::from);
     let Some(data) = env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))) else { return };

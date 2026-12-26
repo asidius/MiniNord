@@ -80,3 +80,4 @@ pub fn extract(name: &str, data: &[u8]) -> Result<std::path::PathBuf, String> {
 
 /// The taskbar and shortcuts use the icon built into the exe.
 pub fn app_icon(_style: u8) {}
+pub fn own_title_bar() {}

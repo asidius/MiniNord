@@ -49,15 +49,6 @@ component Label inherits Text {
 // HUD corner ticks around a panel.
 component Brackets inherits Rectangle {
     in property <color> tone: C.blue;
-    if C.worn: Rectangle {
-        x: 4px;
-        y: 4px;
-        width: parent.width - 8px;
-        height: parent.height - 8px;
-        border-width: 1px;
-        border-radius: 4px;
-        border-color: C.soft.with-alpha(0.12);
-    }
     if !C.worn: Rectangle {
     Rectangle { x: 0; y: 0; width: 12px; height: 2px; background: root.tone; }
     Rectangle { x: 0; y: 0; width: 2px; height: 12px; background: root.tone; }
@@ -124,6 +115,26 @@ component Input inherits Rectangle {
     }
 }
 
+component Switch inherits Rectangle {
+    in property <bool> on;
+    width: 64px;
+    height: 24px;
+    border-width: 1px;
+    border-radius: C.radius;
+    border-color: root.on ? C.blue : C.line;
+    background: C.bg;
+    Rectangle {
+        x: root.on ? 33px : 3px;
+        y: 3px;
+        width: 28px;
+        height: 18px;
+        border-radius: C.worn ? 3px : 0px;
+        background: root.on ? C.blue : C.line;
+        animate x { duration: 100ms; }
+        Label { text: root.on ? "ON" : "OFF"; horizontal-alignment: center; font-size: 9px; font-weight: 700; color: root.on ? C.bg : C.text; }
+    }
+}
+
 component Toggle inherits Rectangle {
     in property <string> title;
     in property <string> hint;
@@ -136,25 +147,7 @@ component Toggle inherits Rectangle {
     border-color: C.line;
     Label { x: 12px; y: root.hint == "" ? (parent.height - 16px) / 2 : 10px; width: parent.width - 100px; height: 16px; text: root.title; font-weight: 700; }
     Label { x: 12px; y: 29px; width: parent.width - 100px; height: 14px; text: root.hint; color: C.dim; font-size: 10px; }
-    Rectangle {
-        x: parent.width - 76px;
-        y: (parent.height - self.height) / 2;
-        width: 64px;
-        height: 24px;
-        border-width: 1px;
-        border-radius: C.radius;
-        border-color: root.on ? C.blue : C.line;
-        background: C.bg;
-        Rectangle {
-            x: root.on ? 33px : 3px;
-            y: 3px;
-            width: 28px;
-            height: 18px;
-            background: root.on ? C.blue : C.line;
-            animate x { duration: 100ms; }
-            Label { text: root.on ? "ON" : "OFF"; horizontal-alignment: center; font-size: 9px; font-weight: 700; color: root.on ? C.bg : C.text; }
-        }
-    }
+    Switch { x: parent.width - 76px; y: (parent.height - self.height) / 2; on: root.on; }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.flipped(!root.on); }
@@ -386,16 +379,16 @@ component Member inherits Rectangle {
         background: C.tint;
         Image { width: 100%; height: 100%; source: root.art; opacity: root.on ? 1 : 0.6; }
     }
-    Label { x: 72px; y: 15px; width: parent.width - 146px; height: 16px; text: root.name; font-weight: 700; color: root.on ? C.text : C.dim; }
-    Label { x: 72px; y: 36px; width: parent.width - 146px; height: 14px; text: root.job; color: C.dim; font-size: 10px; }
-    Button {
-        x: parent.width - 66px;
+    Label { x: 72px; y: 15px; width: parent.width - 156px; height: 16px; text: root.name; font-weight: 700; color: root.on ? C.text : C.dim; }
+    Label { x: 72px; y: 36px; width: parent.width - 156px; height: 14px; text: root.job; color: C.dim; font-size: 10px; }
+    Switch {
+        x: parent.width - 76px;
         y: (parent.height - self.height) / 2;
-        width: 56px;
-        height: 34px;
-        primary: root.on;
-        text: root.on ? "ON" : "OFF";
-        clicked => { root.flipped(!root.on); }
+        on: root.on;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.flipped(!root.on); }
+        }
     }
 }
 
@@ -525,34 +518,42 @@ export component MainWindow inherits Window {
         }
         // Minimise
         Rectangle {
-            x: parent.width - 92px;
-            width: 46px;
-            height: parent.height - 1px;
+            x: parent.width - 76px;
+            y: (parent.height - self.height) / 2;
+            width: 30px;
+            height: 30px;
+            border-width: 1px;
+            border-radius: C.radius;
+            border-color: min-ta.has-hover ? C.blue : C.line;
             background: min-ta.has-hover ? C.tint : transparent;
-            Rectangle { x: 17px; y: 24px; width: 12px; height: 2px; background: min-ta.has-hover ? C.blue : C.dim; }
-            min-ta := TouchArea { clicked => { root.minimize(); } }
+            Rectangle { x: 9px; y: 14px; width: 12px; height: 2px; background: min-ta.has-hover ? C.blue : C.dim; }
+            min-ta := TouchArea { mouse-cursor: pointer; clicked => { root.minimize(); } }
         }
         // Close to tray
         Rectangle {
-            x: parent.width - 46px;
-            width: 46px;
-            height: parent.height - 1px;
-            background: close-ta.has-hover ? #a3303f : transparent;
+            x: parent.width - 40px;
+            y: (parent.height - self.height) / 2;
+            width: 30px;
+            height: 30px;
+            border-width: 1px;
+            border-radius: C.radius;
+            border-color: close-ta.has-hover ? C.off : C.line;
+            background: close-ta.has-hover ? C.off-bg : transparent;
             for i in 6: Rectangle {
-                x: 17px + i * 2px;
-                y: 18px + i * 2px;
+                x: 9px + i * 2px;
+                y: 9px + i * 2px;
                 width: 2px;
                 height: 2px;
-                background: close-ta.has-hover ? white : C.dim;
+                background: close-ta.has-hover ? C.off : C.dim;
             }
             for i in 6: Rectangle {
-                x: 27px - i * 2px;
-                y: 18px + i * 2px;
+                x: 19px - i * 2px;
+                y: 9px + i * 2px;
                 width: 2px;
                 height: 2px;
-                background: close-ta.has-hover ? white : C.dim;
+                background: close-ta.has-hover ? C.off : C.dim;
             }
-            close-ta := TouchArea { clicked => { root.close-window(); } }
+            close-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close-window(); } }
         }
     }
 
@@ -932,39 +933,35 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-            }
-        }
-        if root.logged-in && root.tab == 2 && !root.split-view: VerticalLayout {
-            spacing: 4px;
-            HorizontalLayout {
-                height: 30px;
-                spacing: 6px;
-                Button {
-                    horizontal-stretch: 1;
-                    preferred-width: 0;
-                    min-width: 0;
-                    primary: root.update-ready;
-                    text: root.update-ready ? "INSTALL UPDATE" : "CHECK UPDATE";
-                    clicked => {
-                        if (root.update-ready) { root.install-update(); } else { root.check-update(); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        min-width: 0;
+                        primary: root.update-ready;
+                        text: root.update-ready ? "INSTALL UPDATE" : "CHECK UPDATE";
+                        clicked => {
+                            if (root.update-ready) { root.install-update(); } else { root.check-update(); }
+                        }
+                    }
+                    Button {
+                        horizontal-stretch: 1;
+                        preferred-width: 0;
+                        min-width: 0;
+                        text: "COPY REPORT";
+                        clicked => { root.copy-report(); }
                     }
                 }
-                Button {
-                    horizontal-stretch: 1;
-                    preferred-width: 0;
-                    min-width: 0;
-                    text: "COPY REPORT";
-                    clicked => { root.copy-report(); }
+                Label {
+                    height: 14px;
+                    horizontal-alignment: center;
+                    text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
+                    color: C.dim;
+                    font-size: 10px;
                 }
             }
-            Label {
-                height: 14px;
-                text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
-                color: C.dim;
-                font-size: 10px;
-            }
         }
-
         if !root.logged-in: Rectangle { vertical-stretch: 1; }
 
         // Tabs
