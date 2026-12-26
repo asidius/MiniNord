@@ -36,6 +36,7 @@ impl Session {
     }
 }
 pub fn unblock() {}
+pub fn network_up() -> bool { true }
 pub fn cleanup_leftovers(_: bool) {}
 pub fn has_key() -> bool {
     crate::config::load_key().is_some()

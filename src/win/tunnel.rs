@@ -252,6 +252,11 @@ pub fn unblock() {
 
 /// Clear anything a crash or forced shutdown left behind. `hold` keeps the
 /// block, for a start that is about to connect.
+/// Whether there's a route out to connect through.
+pub fn network_up() -> bool {
+    underlay(0).is_some()
+}
+
 pub fn cleanup_leftovers(hold: bool) {
     Split::remove_leftover();
     if !hold {
@@ -283,7 +288,7 @@ impl Session {
         // Block first, even with no network yet, then bring the tunnel up.
         guard.engine().apply(&rules)?;
         *blocked |= s.kill_switch;
-        let under = underlay(0).ok_or("No network connection")?;
+        let under = underlay(0).ok_or(crate::engine::NO_NETWORK)?;
         let api = api()?;
 
         let (name, kind) = (wide("MiniNord"), wide("MiniNord"));

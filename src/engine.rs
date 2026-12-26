@@ -25,16 +25,37 @@ pub enum Status {
     Waiting { reason: String, blocked: bool },
 }
 
+/// What `Session::connect` says when there's no network to connect through.
+pub const NO_NETWORK: &str = "No network connection";
+
+/// Seconds to wait after this many failures in a row.
+fn backoff(failures: u32) -> u64 {
+    1 << failures.clamp(1, 4) - 1
+}
+
+/// The server list, given up on after `wait`. The HTTP client's own timeout
+/// doesn't cover name resolution, hence the thread.
+fn lookup(country: Option<u32>, wait: Duration) -> Result<Vec<Server>, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(nord::servers(country, 5));
+    });
+    rx.recv_timeout(wait).unwrap_or_else(|_| Err("Can't reach Nord".into()))
+}
+
 fn candidates(s: &Settings) -> Result<Vec<Server>, String> {
-    let fetched = match &s.default_target {
-        Target::Server(x) => return Ok(vec![x.clone()]),
-        Target::Fastest => nord::servers(None, 5),
-        Target::Country(id, _) => nord::servers(Some(*id), 5),
-    };
     // Offline or blocked: fall back to the last server that worked, but only
     // if it satisfies the chosen country.
     let fits = |l: &&Server| !matches!(&s.default_target, Target::Country(id, _) if l.country_id != *id);
     let last = s.last_server.iter().chain(&s.default_server).find(fits).cloned();
+    let country = match &s.default_target {
+        Target::Server(x) => return Ok(vec![x.clone()]),
+        Target::Fastest => None,
+        Target::Country(id, _) => Some(*id),
+    };
+    // With something to fall back on, don't sit waiting: at start-up the kill
+    // switch or a half-ready network can leave the lookup hanging.
+    let fetched = lookup(country, Duration::from_secs(if last.is_some() { 2 } else { 20 }));
     match (fetched, last) {
         (Ok(list), _) if !list.is_empty() => Ok(list),
         (_, Some(l)) => Ok(vec![l]),
@@ -51,6 +72,8 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
     let mut retry_at = Instant::now();
     // True once the kill switch rules are actually in place.
     let mut blocked = false;
+    // The last attempt found no network, as at start-up before Wi-Fi is up.
+    let mut offline = false;
     loop {
         let wait = match (&wanted, &session) {
             (None, _) => Duration::from_secs(3600),
@@ -68,6 +91,7 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                 }
                 wanted = Some(s);
                 failures = 0;
+                offline = false;
                 retry_at = Instant::now();
                 continue;
             }
@@ -120,6 +144,12 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
         if Instant::now() < retry_at {
             continue;
         }
+        // Waiting for a network isn't a failure: look again every second.
+        if offline && !platform::network_up() {
+            retry_at = Instant::now() + Duration::from_secs(1);
+            continue;
+        }
+        offline = false;
         let attempt = (|| {
             let key = config::load_key().ok_or("Add your access token first")?;
             if queue.is_empty() {
@@ -141,6 +171,11 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                 }
                 report(Status::Connected(server), warning);
             }
+            Err(e) if e == NO_NETWORK => {
+                offline = true;
+                retry_at = Instant::now() + Duration::from_secs(1);
+                report(Status::Waiting { reason: e, blocked }, None);
+            }
             Err(e) => {
                 failures += 1;
                 if !queue.is_empty() {
@@ -150,9 +185,18 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                 if failures as usize % queue.len().max(1) == 0 {
                     queue.clear();
                 }
-                retry_at = Instant::now() + Duration::from_secs((2u64 << failures.min(4)).min(30));
+                retry_at = Instant::now() + Duration::from_secs(backoff(failures));
                 report(Status::Waiting { reason: e, blocked }, None);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn retries_quickly_at_first_and_never_waits_long() {
+        let waits: Vec<u64> = [1, 2, 3, 4, 50].into_iter().map(super::backoff).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 8]);
     }
 }

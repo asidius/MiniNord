@@ -137,6 +137,11 @@ fn key(s: &str) -> Result<&str, String> {
     }
 }
 
+/// Whether there's a route out to connect through.
+pub fn network_up() -> bool {
+    ip("-4 route show default").is_ok_and(|out| !out.trim().is_empty())
+}
+
 pub struct Session {
     rules: Rules,
     apps: Vec<String>,
@@ -153,6 +158,9 @@ impl Session {
         apply(rules)?;
         *blocked |= s.kill_switch;
         routes_down();
+        if !network_up() {
+            return Err(crate::engine::NO_NETWORK.into());
+        }
         let mut session = Session { rules, apps: if split { s.split_apps.clone() } else { Vec::new() }, started: Instant::now(), warning: None };
 
         ip(&format!("link add {DEV} type wireguard")).map_err(|e| format!("Can't create the VPN interface: {e}"))?;
