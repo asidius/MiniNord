@@ -34,7 +34,7 @@ Mini's bar, with her head button, square workspaces, VPN status and meters.
 
 <sub>Render, not a screenshot.</sub>
 
-Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window including its title bar, menu, notifications, volume; hidden while a window is dragged), the mascot in `fastfetch` and in every new terminal (bash, zsh, fish; skipped under 80x24), and [Talk to Mini](#talk-to-mini):
+Theme plus the mascot button, square workspaces, VPN status, CPU/MEM/BAT meters, corner brackets (focused window including its title bar, menu, notifications, volume; hidden while a window is dragged), the mascot in `fastfetch` and in every new terminal (bash, zsh, fish; her picture needs kitty, Ghostty or foot), and [Talk to Mini](#talk-to-mini):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh

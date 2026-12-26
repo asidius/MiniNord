@@ -51,8 +51,8 @@ mv "$cfg/shell.json.new" "$cfg/shell.json"
 ff="$HOME/.config/fastfetch"
 [ ! -f "$ff/config.jsonc" ] || [ -f "$save/fastfetch.jsonc" ] || grep -q mininord "$ff/config.jsonc" || cp "$ff/config.jsonc" "$save/fastfetch.jsonc"
 cp "$full/fastfetch/config.jsonc" "$ff/config.jsonc"
-cp "$full/fastfetch/mininord.ans" "$full/fastfetch/greet.sh" "$ff/"
-rm -f "$ff/mininord.png"
+cp "$full/fastfetch/mininord.png" "$full/fastfetch/greet.sh" "$ff/"
+rm -f "$ff/mininord.ans"
 mv "$ff/greet.sh" "$ff/mininord-greet.sh"
 
 # Show her when a terminal opens.
