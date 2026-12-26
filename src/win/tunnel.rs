@@ -109,7 +109,7 @@ struct Underlay {
 fn underlay(tunnel: u64) -> Option<Underlay> {
     unsafe {
         let mut table: *mut MIB_IPFORWARD_TABLE2 = null_mut();
-        if GetIpForwardTable2(AF_INET, &mut table) != 0 {
+        if GetIpForwardTable2(AF_INET, &mut table) != 0 || table.is_null() {
             return None;
         }
         let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
@@ -132,7 +132,7 @@ fn underlay(tunnel: u64) -> Option<Underlay> {
         let mut local = None;
         let mut local6 = [0u8; 16];
         let mut addrs: *mut MIB_UNICASTIPADDRESS_TABLE = null_mut();
-        if GetUnicastIpAddressTable(AF_UNSPEC, &mut addrs) == 0 {
+        if GetUnicastIpAddressTable(AF_UNSPEC, &mut addrs) == 0 && !addrs.is_null() {
             let rows = std::slice::from_raw_parts((*addrs).Table.as_ptr(), (*addrs).NumEntries as usize);
             for r in rows.iter().filter(|r| r.InterfaceIndex == index) {
                 if r.Address.si_family == AF_INET {
@@ -168,6 +168,9 @@ fn free_tunnel_ip(own: u64) -> Result<(), String> {
     unsafe {
         let mut table: *mut MIB_UNICASTIPADDRESS_TABLE = null_mut();
         check(GetUnicastIpAddressTable(AF_INET, &mut table), "Listing addresses")?;
+        if table.is_null() {
+            return Err("Listing addresses: Windows returned no table".into());
+        }
         let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
         let mut result = Ok(());
         for r in rows.iter().filter(|r| r.InterfaceLuid.Value != own && r.Address.Ipv4.sin_addr.S_un.S_addr.to_ne_bytes() == TUNNEL_IP.octets()) {
