@@ -161,6 +161,8 @@ fn exposed(mood: Option<Mood>) -> bool {
 
 const DOZE: u64 = 90_000;
 const PER_LETTER: u64 = 22;
+/// Time to read a line after it's typed, before petting can bring another.
+const READING: u64 = 1500;
 /// The dialogue box holds this many letters across.
 const COLUMNS: usize = 46;
 
@@ -225,14 +227,21 @@ impl Mini {
         // Keep rubbing and she stays pleased, without starting a new sentence.
         if let Some((current, until, ..)) = &mut self.reaction {
             if *current == reply && self.rubbing.is_some() && *until > now {
-                *until = now + 2500;
+                *until = (*until).max(now + 2500);
                 return;
             }
         }
         let next = story::other(reply.lines.len(), self.said, self.seed.wrapping_add(now as usize));
         self.said = Some(next);
+        let line = wrap(reply.lines[next]);
+        // A long line stays up until it has been typed and read.
         let last = if *reply == CROSS { 3500 } else { 2600 };
-        self.reaction = Some((reply, now + last, wrap(reply.lines[next]), now));
+        let last = last.max(line.chars().count() as u64 * PER_LETTER + READING);
+        self.reaction = Some((reply, now + last, line, now));
+    }
+
+    fn speaking(&self, now: u64) -> bool {
+        matches!(&self.reaction, Some((_, _, line, at)) if !line.is_empty() && now < at + line.chars().count() as u64 * PER_LETTER + READING)
     }
 
     fn annoyed(&self, now: u64) -> bool {
@@ -270,8 +279,11 @@ impl Mini {
         }
         self.turns.retain(|t| now - t < 1200);
         if self.turns.len() >= 3 && !self.annoyed(now) {
-            let reply = if exposed(self.mood) { &COMFORT } else { reply };
-            self.react(now, reply);
+            // Let her finish: petting never cuts a sentence off. A click does.
+            if !self.speaking(now) {
+                let reply = if exposed(self.mood) { &COMFORT } else { reply };
+                self.react(now, reply);
+            }
             self.rubbing = at;
         }
     }
@@ -421,6 +433,21 @@ mod tests {
         rub(&mut m, 20000, 250.0);
         let f = m.frame(20600);
         assert!(f.sparkles && f.eyes == Eyes::Closed);
+    }
+
+    #[test]
+    fn petting_lets_her_finish_talking() {
+        let mut m = secured();
+        rub(&mut m, 5000, 80.0);
+        // Off her and back, then under the chin, while the pat line is typing.
+        m.leave();
+        rub(&mut m, 5600, 80.0);
+        m.leave();
+        rub(&mut m, 6200, 250.0);
+        let f = m.frame(6800);
+        assert!(f.eyes == Eyes::Happy && !f.sparkles, "still the pat");
+        rub(&mut m, 20000, 250.0);
+        assert!(m.frame(20600).sparkles);
     }
 
     #[test]
