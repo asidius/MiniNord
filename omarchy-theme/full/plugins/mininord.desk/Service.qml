@@ -82,11 +82,11 @@ Item {
       Brackets {
         readonly property var monitor: Hyprland.monitorFor(layer.screen)
         visible: root.win !== null && !root.moving && monitor !== null && root.win.monitor === monitor.id
-        readonly property int top: visible ? root.titlebar(root.win) : 0
+        readonly property int header: visible ? root.titlebar(root.win) : 0
         x: visible ? root.win.at[0] - layer.screen.x - 3 : 0
-        y: visible ? root.win.at[1] - layer.screen.y - top - 3 : 0
+        y: visible ? root.win.at[1] - layer.screen.y - header - 3 : 0
         width: visible ? root.win.size[0] + 6 : 0
-        height: visible ? root.win.size[1] + top + 6 : 0
+        height: visible ? root.win.size[1] + header + 6 : 0
       }
     }
   }

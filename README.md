@@ -124,7 +124,7 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 | Mascot menu button, square workspaces, uppercase clock | | yes |
 | VPN status, CPU/MEM/BAT meters | | yes |
 | Corner brackets: focused window, menu, notifications, volume | | yes |
-| Mascot in `fastfetch` | | yes |
+| Mascot in `fastfetch` and new terminals | | yes |
 | [Talk to Mini](#chat): local AI chat, reactions, actions, desktop sprite | | yes |
 
 **Undo the full version** (restores your bar and `fastfetch` config; the theme stays)

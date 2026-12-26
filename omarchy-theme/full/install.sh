@@ -49,9 +49,22 @@ jq --arg user "$user" -f "$full/layout.jq" "$cfg/shell.json" >"$cfg/shell.json.n
 mv "$cfg/shell.json.new" "$cfg/shell.json"
 
 ff="$HOME/.config/fastfetch"
-[ ! -f "$ff/config.jsonc" ] || [ -f "$save/fastfetch.jsonc" ] || cp "$ff/config.jsonc" "$save/fastfetch.jsonc"
+[ ! -f "$ff/config.jsonc" ] || [ -f "$save/fastfetch.jsonc" ] || grep -q mininord "$ff/config.jsonc" || cp "$ff/config.jsonc" "$save/fastfetch.jsonc"
 cp "$full/fastfetch/config.jsonc" "$ff/config.jsonc"
-cp "$full/fastfetch/mascot.png" "$ff/mininord.png"
+cp "$full/fastfetch/mininord.ans" "$full/fastfetch/greet.sh" "$ff/"
+rm -f "$ff/mininord.png"
+mv "$ff/greet.sh" "$ff/mininord-greet.sh"
+
+# Show her when a terminal opens.
+line='[ -f ~/.config/fastfetch/mininord-greet.sh ] && . ~/.config/fastfetch/mininord-greet.sh # mininord'
+for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+  [ -f "$rc" ] || continue
+  grep -q "# mininord$" "$rc" || printf '\n%s\n' "$line" >>"$rc"
+done
+if command -v fish >/dev/null; then
+  mkdir -p "$HOME/.config/fish/conf.d"
+  cp "$full/fastfetch/greet.fish" "$HOME/.config/fish/conf.d/mininord-greet.fish"
+fi
 
 # A launcher entry for Mini's settings, and Super+Alt+M to talk to her.
 apps="$HOME/.local/share/applications"
