@@ -113,7 +113,10 @@ def wallpapers():
 
     bg = sleeve(W, H, (2350, 960, 780))
     bg.alpha_composite(record(1500), (1600, 210))
-    paste(bg, ART / "story/secured.png", 1110, 1980, 1710)
+    # Full body, a whole number of screen pixels per art pixel.
+    mini = Image.open(ART / "full/mini.png").convert("RGBA")
+    k = 8
+    bg.alpha_composite(mini.resize((mini.width * k, mini.height * k), Image.NEAREST), (1980 - 55 * k, 1890 - mini.height * k))
     spine_text(bg, 230, 1560, words)
     bg.convert("RGB").save(out / "1-mini.jpg", quality=88)
 
