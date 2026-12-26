@@ -1,77 +1,113 @@
 <p align="center"><img src="docs/banner.png" alt="MiniNord" width="100%"></p>
 
+<p align="center"><b>A small NordVPN app with a guardian who keeps you company.</b><br>
+<sub>Windows 10/11 and Arch Linux. Unofficial: not made or endorsed by Nord. You need your own NordVPN subscription.</sub></p>
+
 <p align="center">
-<a href="https://github.com/asidius/MiniNord/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
-<a href="#install-windows-1011">Windows</a> &nbsp;·&nbsp;
-<a href="#install-arch-cachyos-omarchy">Arch Linux</a> &nbsp;·&nbsp;
-<a href="#omarchy-theme">Omarchy theme</a> &nbsp;·&nbsp;
-<a href="#talk-to-mini-local-ai">Talk to Mini</a>
+<a href="https://github.com/asidius/MiniNord/releases/latest/download/MiniNord-Setup.exe"><img src="docs/btn-windows.png" alt="Download for Windows" width="260"></a>
+&nbsp;
+<a href="https://github.com/asidius/MiniNord/releases/latest/download/mininord-x86_64.pkg.tar.zst"><img src="docs/btn-arch.png" alt="Download for Arch Linux" width="260"></a>
 </p>
 
-Small NordVPN (NordLynx/WireGuard) client. Unofficial: not made or endorsed by Nord.
+<p align="center">
+<a href="#start">Get started</a> &nbsp;·&nbsp;
+<a href="#use">Using it</a> &nbsp;·&nbsp;
+<a href="#squad">The squad</a> &nbsp;·&nbsp;
+<a href="#mini">Play with Mini</a> &nbsp;·&nbsp;
+<a href="#omarchy">Omarchy</a> &nbsp;·&nbsp;
+<a href="#chat">Talk to Mini</a> &nbsp;·&nbsp;
+<a href="#help">Help</a>
+</p>
 
-**Status: in use on Windows. The Arch version and Omarchy extras are not yet confirmed on real hardware.**
+<p align="center"><img src="docs/screenshots.png" alt="Not connected, connecting, secured and no internet (demo data)" width="100%"></p>
 
-<p align="center"><img src="docs/screenshots.png" alt="Story mode: not connected, connecting, secured and no internet (demo data)" width="100%"></p>
+<a name="start"></a>
+<p><img src="docs/h-start.png" alt="Get started" width="100%"></p>
 
-## Meet the squad
-<p align="center"><img src="docs/squad.png" alt="The squad: Bouncer (kill switch), Plumber (leak protection), Twins (split tunnel), Translator (custom DNS)" width="100%"></p>
+<p align="center"><img src="docs/steps.png" alt="1 Install. 2 Sign in with your Nord access token. 3 Press Hide us." width="100%"></p>
 
-Turn a setting off and its guardian falls asleep.
+**Your access token:** Nord Account > NordVPN > Advanced settings > Get access token. Paste it into MiniNord only.
 
-## Playing with Mini
-- She blinks, breathes and talks as her line appears
-- Move the mouse over her: her eyes follow (when secured), or she looks up at you
-- **Rub** to pet: head, ears, cheeks, under the chin. Petting comforts her while you're exposed
-- **Click** to poke: ears, ribbons, hair, eyes, nose, cheeks, mouth, hands, star, cable. Each has its own answer
-- Four quick clicks and she gets cross
-- Click beside her, or the text box, for a new line
-- Leave her alone while secured and she dozes off; move over her and she wakes with a start
+**Windows**
 
-New expressions: `assets/mini/make_parts.py` cuts the face parts out of `faces_source.webp` (see `assets/mini/sheet.png`).
+1. Uninstall the Mullvad app if you have it (it uses the same split tunnel driver).
+2. Run `MiniNord-Setup.exe`, then open MiniNord from the Start menu.
 
-## Features
-- All countries and WireGuard servers, search, default server
-- Start with Windows, auto connect
-- Kill switch, leak protection (Nord DNS, IPv6 blocked), custom DNS, optional LAN access
-- Story mode: Mini reacts to the connection, and her squad stands for the settings
-- Split tunnel: chosen apps bypass the VPN
-- Tray icon: the mascot in blue (secured), grey (no internet) or red (not connected), with pixel speech bubbles. Squad > Logo takes your own PNG (tinted to match) or ICO
-- Linux: `mininord --connect` and `mininord --disconnect` from a script or keybinding
-- Updates itself from GitHub releases when you press Install
+**Arch, CachyOS, Omarchy**
 
-## Install (Windows 10/11)
-1. Uninstall the Mullvad app if installed (same split tunnel driver).
-2. Download `MiniNord-Setup.exe` from the latest [release](https://github.com/asidius/MiniNord/releases/latest).
-3. Run it, then open MiniNord from the Start menu.
-4. Paste an access token: Nord Account > NordVPN > Advanced settings > Get access token.
+```sh
+sudo pacman -U mininord-x86_64.pkg.tar.zst
+```
 
-Needs an active NordVPN subscription.
+Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 
-## Install (Arch, CachyOS, Omarchy)
-Download `mininord-x86_64.pkg.tar.zst` from the latest [release](https://github.com/asidius/MiniNord/releases/latest), then in that folder:
+> The Arch version and Omarchy extras are not yet confirmed on real hardware.
 
-    sudo pacman -U mininord-x86_64.pkg.tar.zst
+<a name="use"></a>
+<p><img src="docs/h-use.png" alt="Using it" width="100%"></p>
 
-Or build from a clone: `cd linux && makepkg -si`.
+<p align="center"><img src="docs/tabs.png" alt="The Story, Servers and Squad tabs" width="100%"></p>
 
-Open MiniNord from the app launcher. Your user must be in the `wheel` group. The window runs as you; a root service (`mininord.socket`) does the networking and stops when you quit the app. Updates, disconnecting and lowering protection ask for your password (needs a polkit agent). The tray icon needs a bar with a tray, such as Waybar.
+| Tab | What you do there |
+|---|---|
+| **Story** | Connect, disconnect, see how you're doing |
+| **Servers** | Pick a country or server, search, set your default |
+| **Squad** | All the settings |
 
-Linux notes: split tunnel apps are picked from the running list; connections they had open before being added stay in the VPN until reopened.
+**The tray icon tells you where you stand:**
 
-## Omarchy theme
+<p align="center"><img src="docs/tray.png" alt="Blue: secured. Grey: connected, no internet. Red: not connected." width="100%"></p>
 
-For Omarchy 4. Pick one. The top bar is the main difference.
+**Want it hands-off?** In **Squad**, turn on **Start with Windows** (**Start at login** on Linux) and **Auto connect**.
 
-**Theme only:** Omarchy's own bar, recoloured.
+<a name="squad"></a>
+<p><img src="docs/h-squad.png" alt="The squad" width="100%"></p>
 
-![Theme only](omarchy-theme/preview.png)
+<p align="center"><img src="docs/squad.png" alt="Bouncer, Plumber, Twins and Translator" width="100%"></p>
 
-**Full:** Mini's bar, with her head button, square workspaces, VPN status and meters.
+| Guardian | Setting | What it does |
+|---|---|---|
+| **Bouncer** | Kill switch | No VPN, no internet |
+| **Plumber** | Leak protection | Keeps DNS in the VPN, blocks IPv6 |
+| **Twins** | Split tunnel | Apps you choose skip the VPN |
+| **Translator** | Custom DNS | Use your own DNS, such as `9.9.9.9` |
 
-![Full version](omarchy-theme/full/preview.png)
+A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, your own tray logo, and updates. Updates install only when you press **Install Update**.
 
-<sub>Renders, not screenshots. Windows and popups are stand-ins. In the full version your other bar widgets stay.</sub>
+<a name="mini"></a>
+<p><img src="docs/h-mini.png" alt="Play with Mini" width="100%"></p>
+
+| You | She |
+|---|---|
+| Move the mouse over her | Follows you with her eyes |
+| Rub head, ears, cheeks or chin | Enjoys the pats (and is comforted if you're exposed) |
+| Click ears, ribbons, nose, hands, star and more | Has a different answer for each |
+| Click four times quickly | Gets cross |
+| Click beside her, or her text box | Says something new |
+| Leave her alone while secured | Dozes off |
+
+<a name="omarchy"></a>
+<p><img src="docs/h-omarchy.png" alt="Omarchy theme" width="100%"></p>
+
+For Omarchy 4. Pick one.
+
+| Theme only | Full |
+|:-:|:-:|
+| ![Theme only](omarchy-theme/preview.png) | ![Full version](omarchy-theme/full/preview.png) |
+| Omarchy's bar in Mini's colours | Mini's own bar, VPN status, meters and local AI chat |
+
+<sub>Renders, not screenshots.</sub>
+
+```sh
+# Theme only
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
+
+# Full
+curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
+```
+
+<details>
+<summary><b>Everything in each version, and how to undo</b></summary>
 
 | | Theme only | Full |
 |---|:-:|:-:|
@@ -84,18 +120,6 @@ For Omarchy 4. Pick one. The top bar is the main difference.
 | Mascot in `fastfetch` | | yes |
 | [Talk to Mini](#talk-to-mini-local-ai): local AI chat, reactions, actions, desktop sprite | | yes |
 
-**Theme only**
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/install.sh | sh
-```
-
-**Full**
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
-```
-
 **Undo the full version** (restores your bar and `fastfetch` config; the theme stays)
 
 ```sh
@@ -104,24 +128,21 @@ curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme
 
 Run an install command again to update, or after Omarchy updates. The full version runs shell plugins and edits `~/.config/omarchy/shell.json` (backed up first). The VPN country, server name and VPN commands need the latest MiniNord app. Not yet tested on a real Omarchy desktop.
 
-## Talk to Mini (local AI)
+</details>
 
-Mini can chat, react and run a few actions using a model on your own PC. Nothing is sent online. Needs Omarchy 4 and the **full** theme.
+<a name="chat"></a>
+<p><img src="docs/h-chat.png" alt="Talk to Mini" width="100%"></p>
+
+Mini can chat, react and run a few actions using a model on your own PC. Needs the **full** Omarchy theme.
 
 ![Mini chat, settings and sprite](omarchy-theme/chat.png)
 
-<sub>Test render with a stand-in model.</sub>
-
-### Set up
-1. Install the full theme:
-
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy-theme/full/install.sh | sh
-   ```
-2. Open **Mini Settings** from the launcher and press **Set up Ollama**. It installs Ollama for your graphics card and downloads the model (about 3-4 GB).
+1. Install the full theme (above).
+2. Open **Mini Settings** and press **Set up Ollama** (about 3-4 GB).
 3. Press **Super+Alt+M**, or right-click her head in the bar.
 
-For the VPN commands, also update MiniNord to the latest release.
+<details>
+<summary><b>Manual setup, settings and fixes</b></summary>
 
 ### Set up by hand
 Instead of step 2, use the line for your graphics card:
@@ -156,7 +177,22 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 - "Can't reach Ollama": run `systemctl status ollama`.
 - "Don't have that model": run `ollama pull qwen3.5:4b`, then press **Refresh**.
 
-## Security
+</details>
+
+<a name="help"></a>
+<p><img src="docs/h-help.png" alt="Help" width="100%"></p>
+
+| Problem | Fix |
+|---|---|
+| No internet | Open MiniNord and press **Disconnect**. That lifts the kill switch |
+| Some sites are slow or don't load | **Squad > Translator** on, enter `9.9.9.9`, **Apply** |
+| "Disconnect the NordVPN app first" | Close Nord's own app. Both use the same VPN address |
+| Windows asks for permission when you open it | It needs admin for the firewall. While it's running, use the tray icon instead: no prompt |
+| Script or keybinding (Linux) | `mininord --connect`, `mininord --disconnect` |
+
+<details>
+<summary><b>Security and limits</b></summary>
+
 - Keep the kill switch on. Without it, a hostile Wi-Fi network can route traffic around the VPN.
 - **Block until connected** (off by default) extends the kill switch to start-up, so nothing gets out before the VPN is up.
 - On Windows, install with `MiniNord-Setup.exe`. Settings and the VPN key are kept in Program Files; only administrators can read the key, and only the installed copy updates itself.
@@ -164,17 +200,29 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 - Updates are checked against GitHub's checksum but not signed: whoever controls this GitHub account controls updates.
 - The split tunnel driver and WireGuard library are the vendors' signed binaries.
 
-## Limits
+**Limits**
+
 - The kill switch lifts when you disconnect or quit.
 - Without **Block until connected**, it does not cover the time between boot and sign-in.
 - After a crash the block stays on Arch until you connect or disconnect. On Windows, starting MiniNord lifts it unless it is about to auto connect.
 - If **Block until connected** ever leaves you offline, open MiniNord and press Disconnect, or turn the setting off.
 - On Windows, traffic from WSL and Hyper-V machines is filtered but has not been verified with them.
 
-## Build
+</details>
+
+<details>
+<summary><b>Build it yourself, and third-party files</b></summary>
+
 `cargo build --release --target x86_64-pc-windows-gnu` (needs mingw-w64). On Linux, `cargo run --features demo` opens a UI-only demo.
 
-## Third-party files (`vendor/`, `assets/fonts/`)
+From a clone on Arch: `cd linux && makepkg -si`.
+
+Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts.
+
+**Third-party files** (`vendor/`, `assets/fonts/`)
+
 - JetBrains Mono, SIL Open Font License 1.1.
 - `wireguard.dll`: WireGuardNT, (c) WireGuard LLC, prebuilt binaries licence.
 - `mullvad-split-tunnel.*`: Mullvad's signed driver, used under MPL-2.0. Source: https://github.com/mullvad/win-split-tunnel
+
+</details>
