@@ -10,6 +10,7 @@ Item {
 
   property string panel: ""      // "", "chat" or "settings"
   property var server: null
+  property bool appRunning: false
   property bool lowBattery: false
   property bool ready: false     // settings file read, safe to write
   property bool windowOpen: false
@@ -63,6 +64,10 @@ Item {
   }
 
   function announce(kind, what, detail) {
+    var spoken = root.spriteShown && (mind.cfg.onTop || !root.windowOpen)
+    // The app's speech bubble already says when the VPN comes and goes (or was
+    // told to keep quiet), so no popup on top of it.
+    if (!spoken && root.appRunning && (kind === "vpnOn" || kind === "vpnOff")) return
     mind.react(kind, what, function(text, mood) {
       var line = detail ? text + "\n" + detail : text
       // A sprite behind windows can't be seen, so notify instead.
@@ -159,10 +164,13 @@ Item {
 
   Process {
     id: vpn
-    command: ["sh", "-c", "[ -e /sys/class/net/mininord ] && sed -n 2p /run/mininord.status 2>/dev/null; true"]
+    // First line: is the app running (not the root service). Then the server.
+    command: ["sh", "-c", "pgrep -u \"$(id -u)\" -x mininord >/dev/null && echo app || echo; [ -e /sys/class/net/mininord ] && sed -n 2p /run/mininord.status 2>/dev/null; true"]
     stdout: StdioCollector {
       onStreamFinished: {
-        var name = text.trim()
+        var lines = text.split("\n")
+        root.appRunning = lines[0] === "app"
+        var name = (lines[1] || "").trim()
         if (root.server !== null && name !== root.server && root.wants("reactVpn")) {
           if (name) root.announce("vpnOn", "The VPN just connected to " + name + ".", name)
           else root.announce("vpnOff", "The VPN just disconnected.", "")
