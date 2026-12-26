@@ -243,7 +243,7 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 
 From a clone on Arch: `cd linux && makepkg -si`.
 
-Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts; `tools/vinyl.py`, `tools/vinyl_full.py` then `tools/vinyl_theme.py` build the Vinyl style.
+Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts; `tools/vinyl.py` then `tools/vinyl_theme.py` build the Vinyl style.
 
 **Third-party files** (`vendor/`, `assets/fonts/`)
 

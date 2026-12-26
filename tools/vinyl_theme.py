@@ -111,12 +111,10 @@ def wallpapers():
     words = [("MINI", 150, (224, 216, 205, 255)), ("SIDE A   33 1/3 RPM", 46, (154, 148, 138, 255)),
              ("STEREO  ·  SECURED", 46, (154, 148, 138, 255))]
 
+    # A whole supplied picture (Mini and her record) on the worn sleeve.
     bg = sleeve(W, H, (2350, 960, 780))
-    bg.alpha_composite(record(1500), (1600, 210))
-    # Full body, a whole number of screen pixels per art pixel.
-    mini = Image.open(ART / "full/mini.png").convert("RGBA")
-    k = 8
-    bg.alpha_composite(mini.resize((mini.width * k, mini.height * k), Image.NEAREST), (1980 - 55 * k, 1890 - mini.height * k))
+    art = Image.open(ART / "wallpapers/1-mini.webp").convert("RGBA").resize((W, H), Image.LANCZOS)
+    bg.alpha_composite(art.crop((0, 60, W, H)), (0, 0))   # up a little, clear of a dock
     spine_text(bg, 230, 1560, words)
     bg.convert("RGB").save(out / "1-mini.jpg", quality=88)
 
