@@ -16,12 +16,13 @@ changed=$(python3 -I - "$file" "$1" <<'PY'
 import os, shutil, sys
 
 path, want = sys.argv[1], sys.argv[2]
-text = open(path, encoding="utf-8").read()
-if ("mininord-pin" in text) == (want == "on"):
-    sys.exit()
+before = text = open(path, encoding="utf-8").read()
 
 MODEL = "        root.bar.unassignedLayoutEntries('right'), root.bar.nativeTrayEntries)"
 ROOM = "        const above = top.extent + air + before.extent + clock.pivot"
+TOOLS = "      && !marks.opened && !surface.item?.panel && !surface.item?.popup && !marks.plugins.some(p => p.opened))"
+# Shibumi's split/join link must not pop up over her pill.
+CLEAR = "      && !(miniPin.height > 0 && observer.point.position.y >= miniPin.y - 3\n        && observer.point.position.y < miniPin.y + 33)) // mininord-pin"
 LANE = """    Lane {
       id: before
       entries: root.blocks.center.slice(0, root.pivotIndex)
@@ -47,16 +48,24 @@ PIN = """    // mininord-pin: Mini, just above the clock
 edits = [
     (MODEL + "\n", MODEL + ".filter(e => (e.id ?? e) !== 'mininord.bar') // mininord-pin\n"),
     (ROOM + "\n", ROOM + " + miniPin.height // mininord-pin\n"),
+    (TOOLS + "\n", TOOLS[:-1] + "\n" + CLEAR + "\n"),
     (LANE, PIN + LANE
         .replace("y: clock.y - height", "y: clock.y - miniPin.height - height")
         .replace("clock.y - top.extent", "clock.y - miniPin.height - top.extent")),
 ]
+# Take out what's there (an older version's lines too), then put the current ones in.
 for old, new in edits:
-    if want == "off":
-        old, new = new, old
-    if text.count(old) != 1:
-        sys.exit("This Shibumi version isn't supported. Nothing was changed.")
-    text = text.replace(old, new)
+    if text.count(new) == 1:
+        text = text.replace(new, old)
+if "mininord-pin" in text:
+    sys.exit("The Mini lines in this file were edited. Run: shibumi-suite repair")
+if want == "on":
+    for old, new in edits:
+        if text.count(old) != 1:
+            sys.exit("This Shibumi version isn't supported. Nothing was changed.")
+        text = text.replace(old, new)
+if text == before:
+    sys.exit()
 tmp = path + ".mininord"
 with open(tmp, "w", encoding="utf-8") as out:
     out.write(text)

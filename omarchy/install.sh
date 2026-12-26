@@ -41,6 +41,9 @@ jq '.plugins = (((.plugins // []) + [{id: "mininord.chat"}]) | unique_by(.id))
   | if [.bar.layout // {} | .[] | .[] | .id? // .] | index("mininord.bar") then .
     else .bar.layout.left += [{id: "mininord.bar"}] end' "$cfg/shell.json" >"$cfg/shell.json.new"
 mv "$cfg/shell.json.new" "$cfg/shell.json"
+# If she's on Shibumi's side bar, bring those lines up to date too.
+pin="$cfg/plugins/mininord.chat/shibumi-pin.sh"
+[ "$(sh "$pin" status)" != on ] || sh "$pin" on --no-restart || true
 omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
 
 # The VPN app follows: it reads this file while it runs.
