@@ -22,9 +22,11 @@ Turn a setting off and its guardian falls asleep.
 ## Playing with Mini
 - She blinks, breathes and talks as her line appears
 - Move the mouse over her: her eyes follow (when secured), or she looks up at you
-- Click or rub her head for a pat
-- Poke her four times quickly and she gets cross
-- Leave her alone while secured and she dozes off; touch her to wake her
+- **Rub** to pet: head, ears, cheeks, under the chin. Petting comforts her while you're exposed
+- **Click** to poke: ears, ribbons, hair, eyes, nose, cheeks, mouth, hands, star, cable. Each has its own answer
+- Four quick clicks and she gets cross
+- Click beside her, or the text box, for a new line
+- Leave her alone while secured and she dozes off; move over her and she wakes with a start
 
 New expressions: `assets/mini/make_parts.py` cuts the face parts out of `faces_source.webp` (see `assets/mini/sheet.png`).
 

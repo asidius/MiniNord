@@ -140,9 +140,9 @@ component Load inherits Rectangle {
 
 // What Mini's face is doing; the app drives it.
 export global Mini {
-    // 0 as drawn, 1 open, 2 half, 3 closed, 4 happy, 5 squeezed, 6 teary
+    // 0 as drawn, 1 open, 2 half, 3 closed, 4 happy, 5 squeezed, 6 teary, 7 wink
     in property <int> eyes;
-    // 0 as drawn, 1 small, 2 smile, 3 pout
+    // 0 as drawn, 1 small, 2 smile, 3 pout, 4 wavy
     in property <int> mouth;
     in property <bool> blush;
     in property <bool> sweat;
@@ -151,9 +151,10 @@ export global Mini {
     in property <bool> bob;
     in property <int> look-x;
     in property <int> look-y;
-    callback hovered(float, float);
+    callback hovered(int, float, float);
     callback left;
-    callback clicked(float, float);
+    callback clicked(int, float, float);
+    callback next;
 }
 
 // One 220x170 face layer, placed for the pose it sits on.
@@ -208,13 +209,14 @@ component Character inherits Rectangle {
     if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; dx: Mini.look-x; dy: Mini.look-y; source: @image-url("../assets/mini/eyes_iris.png"); }
     if Mini.eyes > 1: Part {
         unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
-        source: Mini.eyes == 2 ? @image-url("../assets/mini/eyes_half.png") : Mini.eyes == 3 ? @image-url("../assets/mini/eyes_closed.png") : Mini.eyes == 4 ? @image-url("../assets/mini/eyes_happy.png") : Mini.eyes == 5 ? @image-url("../assets/mini/eyes_squeeze.png") : @image-url("../assets/mini/eyes_teary.png");
+        source: Mini.eyes == 2 ? @image-url("../assets/mini/eyes_half.png") : Mini.eyes == 3 ? @image-url("../assets/mini/eyes_closed.png") : Mini.eyes == 4 ? @image-url("../assets/mini/eyes_happy.png") : Mini.eyes == 5 ? @image-url("../assets/mini/eyes_squeeze.png") : Mini.eyes == 6 ? @image-url("../assets/mini/eyes_teary.png") : @image-url("../assets/mini/eyes_wink.png");
     }
     if Mini.mouth != 0: Part {
         unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
         source: Mini.mouth == 1 ? (root.own-colours ? @image-url("../assets/mini/mouth_art_small.png") : @image-url("../assets/mini/mouth_small.png"))
             : Mini.mouth == 2 ? (root.own-colours ? @image-url("../assets/mini/mouth_art_smile.png") : @image-url("../assets/mini/mouth_smile.png"))
-            : @image-url("../assets/mini/mouth_pout.png");
+            : Mini.mouth == 3 ? @image-url("../assets/mini/mouth_pout.png")
+            : @image-url("../assets/mini/mouth_wavy.png");
     }
     if Mini.sweat: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_sweat.png"); }
     if Mini.sparkles: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: @image-url("../assets/mini/fx_sparkles.png"); }
@@ -265,10 +267,11 @@ component Stage inherits Rectangle {
         // Pointer positions in the art's own 420 px.
         property <float> px: (self.mouse-x - art.x) / (art.width / 420);
         property <float> py: (self.mouse-y - art.y) / (art.width / 420);
-        changed mouse-x => { if (self.has-hover) { Mini.hovered(self.px, self.py); } }
-        changed mouse-y => { if (self.has-hover) { Mini.hovered(self.px, self.py); } }
+        changed mouse-x => { if (self.has-hover) { Mini.hovered(root.pose, self.px, self.py); } }
+        changed mouse-y => { if (self.has-hover) { Mini.hovered(root.pose, self.px, self.py); } }
         changed has-hover => { if (!self.has-hover) { Mini.left(); } }
-        clicked => { Mini.clicked(self.px, self.py); }
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { Mini.clicked(root.pose, self.px, self.py); }
     }
 }
 
@@ -280,6 +283,7 @@ component Dialogue inherits Rectangle {
     background: C.raised;
     border-width: 1px;
     border-color: #24345c;
+    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Mini.next(); } }
     Brackets { }
     Rectangle {
         x: 12px;

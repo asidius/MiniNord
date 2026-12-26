@@ -503,6 +503,13 @@ impl App {
         self.clock.elapsed().as_millis() as u64
     }
 
+    fn next_line(&mut self) {
+        if let Some((mood, last)) = self.said.get() {
+            self.said.set(Some((mood, story::pick(mood, Some(last), seed()))));
+            self.refresh();
+        }
+    }
+
     fn draw_face(&self) {
         let Some(w) = &self.window else { return };
         let face = self.face.borrow_mut().frame(self.now());
@@ -671,23 +678,27 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     w.set_mascot(slint::Image::from_rgba8(pixels));
     w.on_toggle(|| with(App::toggle));
     let face = w.global::<Mini>();
-    face.on_hovered(|x, y| {
+    face.on_hovered(|pose, x, y| {
         with(|a| {
             let now = a.now();
-            a.face.get_mut().hover(now, x, y);
+            a.face.get_mut().hover(now, pose, x, y);
         })
     });
     face.on_left(|| with(|a| a.face.get_mut().leave()));
-    face.on_clicked(|x, y| {
+    face.on_clicked(|pose, x, y| {
         with(|a| {
             let now = a.now();
-            if a.face.get_mut().click(now, x, y) {
-                if let Some((mood, last)) = a.said.get() {
-                    a.said.set(Some((mood, story::pick(mood, Some(last), seed()))));
-                    a.refresh();
-                }
+            if a.face.get_mut().click(now, pose, x, y) {
+                a.next_line();
             }
             a.draw_face();
+        })
+    });
+    face.on_next(|| {
+        with(|a| {
+            let now = a.now();
+            a.face.get_mut().next(now);
+            a.next_line();
         })
     });
     w.on_login(|t| with(|a| a.login(t.into())));

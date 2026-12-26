@@ -43,9 +43,111 @@ pub fn lines(mood: Mood) -> &'static [&'static str] {
 
 pub const PATTED: &[&str] = &[
     "Ehehe... head pats. I'll take it.",
-    "M-my ears are sensitive, you know!",
-    "Okay, one more. For morale.",
+    "Mm... a little to the left.",
     "Guardian recharged. Thank you!",
+    "Okay, one more. For morale.",
+];
+
+pub const EAR_RUBS: &[&str] = &[
+    "Prrr... gentle is allowed.",
+    "Nya... right behind the ear.",
+    "My ears are sensitive, you know...",
+];
+
+pub const CHIN_RUBS: &[&str] = &[
+    "Purrrr...",
+    "Hehe, under the chin? That's cheating.",
+    "I am not a cat. Prrr. Mostly.",
+];
+
+pub const CHEEK_RUBS: &[&str] = &[
+    "A-are you stroking my cheek?",
+    "So warm... don't stop yet.",
+    "My face is heating up, you know.",
+];
+
+pub const COMFORTED: &[&str] = &[
+    "That helps... can we connect now?",
+    "Thank you. I'm still a bit scared.",
+    "You're kind. Please hide us soon?",
+];
+
+pub const STARTLED: &[&str] = &[
+    "Wah! I wasn't sleeping!",
+    "Huh?! I was watching the tunnel!",
+    "Five more min... oh! It's you.",
+];
+
+pub const CROWN: &[&str] = &[
+    "Ow. That was a tap, not a pat.",
+    "Rub, don't knock!",
+    "Is anybody home? Yes. Me.",
+];
+
+pub const EARS: &[&str] = &[
+    "Nya! Not the ears!",
+    "Eep! Warn a girl first.",
+    "My ears are not buttons!",
+];
+
+pub const RIBBONS: &[&str] = &[
+    "Regulation encryption-blue. Nice, right?",
+    "Careful, I tied that myself.",
+    "You like the ribbons? I knew it.",
+];
+
+pub const HAIR: &[&str] = &[
+    "Hey, I just brushed that.",
+    "Pulling twin tails is a war crime.",
+    "It's soft. You may admire it.",
+];
+
+pub const EYES: &[&str] = &[
+    "Careful! I watch the door with those.",
+    "Ah! Poking eyes is off limits.",
+    "Blink... blink... still here.",
+];
+
+pub const NOSE: &[&str] = &[
+    "Boop received. Boop encrypted.",
+    "Boop!",
+    "My nose logs nothing.",
+];
+
+pub const CHEEKS: &[&str] = &[
+    "Mmf. My cheeks aren't a button.",
+    "Squishy? N-no comment.",
+    "Hey! That's my serious face.",
+];
+
+pub const MOUTH: &[&str] = &[
+    "Eh?! I'm not a snack dispenser.",
+    "Careful, I bite. Gently.",
+    "Mmph! I was talking!",
+];
+
+pub const PAWS: &[&str] = &[
+    "You're holding my paw? ...Thank you.",
+    "High five! ...Low five?",
+    "Paws are for protecting, not poking.",
+];
+
+pub const STAR: &[&str] = &[
+    "The star is where the magic happens!",
+    "Sparkle mode! Don't stare.",
+    "Guardian Squad, assemble!",
+];
+
+pub const CABLE: &[&str] = &[
+    "That's the cable! It's not plugged in!",
+    "No internet in there. I checked.",
+    "Wiggling it won't fix it... will it?",
+];
+
+pub const BODY: &[&str] = &[
+    "Reporting for duty!",
+    "Yes? Your guardian is listening.",
+    "Hehe, what is it?",
 ];
 
 pub const ANNOYED: &[&str] = &[
@@ -54,6 +156,9 @@ pub const ANNOYED: &[&str] = &[
     "I am a serious security professional!",
     "Poke me again and I tell the Bouncer.",
 ];
+
+/// Waking up happens without a word.
+pub const SILENT: &[&str] = &[];
 
 /// An index below `n`, different from `last` when there is a choice.
 pub fn other(n: usize, last: Option<usize>, seed: usize) -> usize {
@@ -67,7 +172,7 @@ pub fn other(n: usize, last: Option<usize>, seed: usize) -> usize {
 #[cfg(test)]
 pub fn all() -> impl Iterator<Item = &'static str> {
     let moods = [Mood::Off, Mood::Busy, Mood::Checking, Mood::Secured, Mood::Retry, Mood::NoNet];
-    moods.into_iter().flat_map(|m| lines(m).iter()).chain(PATTED).chain(ANNOYED).copied()
+    moods.into_iter().flat_map(|m| lines(m).iter()).chain([PATTED, EAR_RUBS, CHIN_RUBS, CHEEK_RUBS, COMFORTED, STARTLED, CROWN, EARS, RIBBONS, HAIR, EYES, NOSE, CHEEKS, MOUTH, PAWS, STAR, CABLE, BODY, ANNOYED].into_iter().flat_map(|g| g.iter())).copied()
 }
 
 /// A line for this mood, different from `last` when there is a choice.
