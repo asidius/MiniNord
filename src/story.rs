@@ -2,8 +2,8 @@
 use crate::icon::Mood;
 
 /// What she says when a newer build is out.
-pub fn update_ready(build: u32) -> String {
-    format!("Ooh, build {build} is here! Press Install Update and I'll change into it.")
+pub fn update_ready(version: &str) -> String {
+    format!("Ooh, version {version} is here! Press Install Update and I'll change into it.")
 }
 
 pub fn lines(mood: Mood) -> &'static [&'static str] {

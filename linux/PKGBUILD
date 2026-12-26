@@ -1,5 +1,5 @@
 pkgname=mininord
-pkgver=0.1.${MININORD_BUILD:-0}
+pkgver=${MININORD_VERSION:-0.0.0}
 pkgrel=1
 pkgdesc="Minimal NordVPN (NordLynx) client, unofficial"
 arch=(x86_64)

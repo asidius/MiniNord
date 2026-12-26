@@ -131,7 +131,7 @@ impl Canvas {
 }
 
 /// What her bubble says when a newer build is out.
-pub const UPDATE_WORDS: &[&str] = &["OOH! NEW BUILD!", "CLICK ME AND", "TAKE A LOOK?"];
+pub const UPDATE_WORDS: &[&str] = &["OOH! NEW VERSION!", "CLICK ME AND", "TAKE A LOOK?"];
 
 /// Straight-alpha RGBA, `W` x `H`. `tail_x` points at the tray icon; `below`
 /// puts the bubble under it, for a taskbar at the top.

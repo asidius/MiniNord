@@ -7,8 +7,29 @@ on:
     # test/** builds and tests without publishing.
     branches: [main, 'test/**']
   workflow_dispatch:
+# One at a time, so two releases can't pick the same number.
+concurrency:
+  group: build-${{ github.ref }}
 jobs:
+  # The next release: major.minor from Cargo.toml, patch counted from the tags.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.next.outputs.number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\)\..*/\1/p' Cargo.toml | head -n1)
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$base." --jq '.[].ref')
+          last=$(printf '%s\n' "$tags" | sed 's/.*\.//' | sort -n | tail -n1)
+          echo "number=$base.$(( ${last:--1} + 1 ))" >> "$GITHUB_OUTPUT"
   arch-package:
+    needs: version
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -19,19 +40,19 @@ jobs:
       - run: cargo test --locked
       - name: Build package
         env:
-          MININORD_BUILD: ${{ github.run_number }}
+          MININORD_VERSION: ${{ needs.version.outputs.number }}
         run: |
           useradd -m builder
           chown -R builder .
           cd linux
-          su builder -c "MININORD_BUILD=$MININORD_BUILD makepkg --nodeps"
+          su builder -c "MININORD_VERSION=$MININORD_VERSION makepkg --nodeps"
           mv mininord-*.pkg.tar.zst ../mininord-x86_64.pkg.tar.zst
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: arch
           path: mininord-x86_64.pkg.tar.zst
   windows-exe:
-    needs: arch-package
+    needs: [version, arch-package]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -42,7 +63,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo build --release --locked --target x86_64-pc-windows-gnu
         env:
-          MININORD_BUILD: ${{ github.run_number }}
+          MININORD_VERSION: ${{ needs.version.outputs.number }}
       - name: Build the tests that need real Windows
         run: |
           exe=$(cargo test --locked --no-run --target x86_64-pc-windows-gnu --message-format=json | jq -r 'select(.executable != null) | .executable' | head -n1)
@@ -52,7 +73,7 @@ jobs:
           name: windows-tests
           path: mininord-tests.exe
       - run: cp target/x86_64-pc-windows-gnu/release/mininord.exe MiniNord.exe
-      - run: makensis -V2 -DVERSION=${{ github.run_number }} installer/mininord.nsi
+      - run: makensis -V2 -DVERSION=${{ needs.version.outputs.number }} installer/mininord.nsi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: MiniNord
@@ -70,7 +91,7 @@ jobs:
       - name: Firewall and key folder on real Windows
         run: .\mininord-tests.exe --ignored --test-threads=1
   release:
-    needs: [arch-package, windows-exe, windows-test]
+    needs: [version, arch-package, windows-exe, windows-test]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -84,4 +105,5 @@ jobs:
       - name: Publish release (the app updates from this)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "b${{ github.run_number }}" MiniNord-Setup.exe MiniNord.exe mininord-x86_64.pkg.tar.zst --target "$GITHUB_SHA" --title "Build ${{ github.run_number }}" --notes "$(git log -1 --pretty=%B)"
+          VERSION: ${{ needs.version.outputs.number }}
+        run: gh release create "v$VERSION" MiniNord-Setup.exe MiniNord.exe mininord-x86_64.pkg.tar.zst --target "$GITHUB_SHA" --title "Version $VERSION" --notes "$(git log -1 --pretty=%B)"

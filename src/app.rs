@@ -23,8 +23,8 @@ struct App {
     message: String,
     busy: bool,
     release: Option<update::Release>,
-    /// The build she has already announced, and whether that was brushed off.
-    announced: u32,
+    /// The version she has already announced, and whether that was brushed off.
+    announced: update::Version,
     brushed_off: bool,
     /// When the last update check finished, and whether it failed.
     checked: Option<(Instant, bool)>,
@@ -173,7 +173,7 @@ impl App {
         w.set_tag(tag.to_uppercase().into());
         // A new build is worth mentioning when nothing is going wrong.
         let line = match &self.release {
-            Some(r) if !self.brushed_off && matches!(mood, Mood::Off | Mood::Secured) => story::update_ready(r.build),
+            Some(r) if !self.brushed_off && matches!(mood, Mood::Off | Mood::Secured) => story::update_ready(&update::show(r.version)),
             _ => story::lines(mood)[index % story::lines(mood).len()].to_string(),
         };
         self.face.borrow_mut().say(self.now(), mood, &line);
@@ -185,7 +185,7 @@ impl App {
         w.set_busy(self.busy);
         w.set_update_ready(self.release.is_some());
         w.set_update_note(self.update_note.as_str().into());
-        w.set_version(format!("build {}", update::build()).into());
+        w.set_version(format!("version {}", update::show(update::version())).into());
         w.set_logged_in(platform::has_key());
         let s = &self.settings;
         w.set_auto_start(s.auto_start);
@@ -300,12 +300,12 @@ impl App {
                 a.checked = Some((Instant::now(), result.is_err()));
                 match result {
                     Ok(Some(r)) => {
-                        a.update_note = format!("Build {} is available", r.build);
-                        // Once per build, however often it's seen.
-                        if r.build > a.announced {
-                            a.announced = r.build;
+                        a.update_note = format!("Version {} is available", update::show(r.version));
+                        // Once per version, however often it's seen.
+                        if r.version > a.announced {
+                            a.announced = r.version;
                             a.brushed_off = false;
-                            a.tray.offer_update(r.build);
+                            a.tray.offer_update(&update::show(r.version));
                         }
                         a.release = Some(r);
                     }
@@ -886,7 +886,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let settings = config::load();
     let auto = (settings.auto_connect || reconnect) && platform::has_key();
     update::tidy(settings.auto_start);
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: 0, brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();

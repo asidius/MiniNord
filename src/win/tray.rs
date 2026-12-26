@@ -195,8 +195,8 @@ impl Tray {
         }
     }
 
-    /// Have her say that a newer build is out.
-    pub fn offer_update(&self, _build: u32) {
+    /// Have her say that a newer version is out.
+    pub fn offer_update(&self, _version: &str) {
         bubble::offer(self.0, news_clicked);
     }
 
