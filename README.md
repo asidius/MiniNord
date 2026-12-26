@@ -72,7 +72,7 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 | **Twins** | Split tunnel | Apps you choose skip the VPN |
 | **Translator** | Custom DNS | Use your own DNS, such as `9.9.9.9` |
 
-A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, your own tray logo, and updates. Updates install only when you press **Install Update**.
+A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, your own tray logo, and updates. MiniNord checks for updates by itself and Mini tells you, in the app and in a speech bubble (a notification on Arch). Nothing installs until you press **Install Update**.
 
 <a name="mini"></a>
 <p><img src="docs/h-mini.png" alt="Play with Mini" width="100%"></p>
@@ -81,7 +81,7 @@ A sleeping guardian means that setting is off. **Squad** also has **Allow local 
 |---|---|
 | Move the mouse over her | Follows you with her eyes |
 | Rub head, ears, cheeks or chin | Enjoys the pats (and is comforted if you're exposed) |
-| Click ears, ribbons, nose, hands, star and more | Has a different answer for each |
+| Click ears, ribbons, nose, hands, zipper and more | Has a different answer for each |
 | Click four times quickly | Gets cross |
 | Click beside her, or her text box | Says something new |
 | Leave her alone while secured | Dozes off |

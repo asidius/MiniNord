@@ -158,7 +158,7 @@ impl App {
         let Some(w) = &self.window else { return };
         let (scene, tag, note) = match mood {
             Mood::Off => (0, "NOT CONNECTED · EXPOSED".to_string(), String::new()),
-            Mood::Busy => (1, format!("TRANSFORMING · {detail}"), String::new()),
+            Mood::Busy => (1, format!("CONNECTING · {detail}"), String::new()),
             Mood::Checking => (2, format!("CONNECTED · {detail}"), String::new()),
             Mood::Secured => (3, format!("SECURED · {detail}"), String::new()),
             Mood::NoNet => (4, "CONNECTED · NO INTERNET".to_string(), String::new()),
