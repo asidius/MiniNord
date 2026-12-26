@@ -22,7 +22,7 @@ Run it again to update. Or from a clone of this repo:
 
 This installs colours, wallpapers, window borders and shell colours only.
 
-Five wallpapers: Mini, the squad, Mini transforming, the original Mini and plain pixels. Switch between them with Omarchy's background picker.
+Four wallpapers: Mini, the squad, Mini connecting and plain pixels. Switch between them with Omarchy's background picker.
 
 ## Full
 

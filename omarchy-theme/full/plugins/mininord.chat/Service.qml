@@ -33,7 +33,7 @@ Item {
   function perform(kind, arg) {
     if (kind === "vpn") {
       Quickshell.execDetached(arg === "connect" ? ["mininord", "--tray", "--connect"] : ["mininord", "--disconnect"])
-      return { text: arg === "connect" ? "Transforming! Disguise coming up." : "Dropping the disguise.", mood: arg === "connect" ? "magic" : "worried" }
+      return { text: arg === "connect" ? "Zipping up! Disguise coming up." : "Dropping the disguise.", mood: arg === "connect" ? "magic" : "worried" }
     }
     if (kind === "volume") {
       Quickshell.execDetached(["omarchy-audio-output-volume", arg])

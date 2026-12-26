@@ -20,6 +20,7 @@ impl Tray {
     }
     pub fn set(&self, _: crate::icon::Mood, _: bool, _: &str) {}
     pub fn reload_icons(&self) {}
+    pub fn offer_update(&self, _: u32) {}
 }
 pub struct Session {
     pub warning: Option<String>,
