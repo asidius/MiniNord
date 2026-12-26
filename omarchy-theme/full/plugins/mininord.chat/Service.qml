@@ -108,8 +108,14 @@ Item {
     }
   }
 
+  function hand(agent, prompt) {
+    panel = ""
+    Quickshell.execDetached(["omarchy-agent", "--agent", agent].concat(prompt ? ["--prompt", prompt] : []))
+  }
+
   Brain {
     id: mind
+    hand: root.hand
     perform: root.perform
     ask: root.askAgent
     rescan: root.scanAgents

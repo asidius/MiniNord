@@ -175,6 +175,7 @@ Press **Refresh** in Mini Settings. Any other model you pull shows up there too.
 |---|---|
 | Look | Bar popup, or desktop sprite (corner, size, one screen or all) |
 | Use | Claude, Gemini or Ollama |
+| FIX IT (in chat) | Opens Omarchy's agent in a terminal to troubleshoot, with full agent access |
 | Chat | on / off |
 | Reactions | VPN changes, low battery, Omarchy updates |
 | Actions (off by default) | `open <app>`, volume, mute, lock, VPN connect/disconnect |

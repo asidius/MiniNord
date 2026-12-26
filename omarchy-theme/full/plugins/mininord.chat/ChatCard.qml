@@ -84,14 +84,23 @@ Card {
     width: list.width - 20
     horizontalAlignment: Text.AlignHCenter
     wrapMode: Text.Wrap
-    text: !root.brain.cfg.chat ? "Chat is switched off in settings." : root.brain.cfg.actions ? "Say hi, or try \"open steam\"." : "Say hi."
+    text: !root.brain.cfg.chat ? "Chat is switched off in settings." : (root.brain.cfg.actions ? "Say hi, or try \"open steam\"." : "Say hi.") + (root.brain.fixer ? "\n\nSomething broken? Describe it and press FIX IT." : "")
     color: c.dim
     font.family: c.font; font.pixelSize: 12
   }
 
+  Btn {
+    id: fix
+    visible: root.brain.fixer !== ""
+    anchors { right: parent.right; bottom: parent.bottom; margins: 12 }
+    implicitHeight: 38
+    label: "FIX IT"
+    onClicked: { root.brain.fix(input.text); input.text = "" }
+  }
+
   Rectangle {
     id: box
-    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
+    anchors { left: parent.left; right: fix.visible ? fix.left : parent.right; bottom: parent.bottom; margins: 12; rightMargin: fix.visible ? 8 : 12 }
     height: 38
     color: c.bg
     border.color: input.activeFocus ? c.blue : c.line

@@ -49,6 +49,8 @@ Part of the full version. She answers with whichever you pick in **Mini Settings
 
 Until you pick, she uses Omarchy's default agent if it is Claude or Gemini, otherwise Ollama. Her remarks about VPN, battery and updates are never sent to Claude or Gemini.
 
+**FIX IT** (in her chat) opens Omarchy's own agent in a terminal with what you typed, or your last message. It has the same access as any Omarchy agent: it can read files and run commands. Omarchy starts Claude in auto mode, and Gemini without asking before anything.
+
 ![Mini chat, settings and sprite](chat.png)
 
 <sub>Test render with a stand-in model. You see one window at a time on the desktop.</sub>

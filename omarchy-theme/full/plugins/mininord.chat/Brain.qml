@@ -31,12 +31,27 @@ Item {
   readonly property string engine: cfg.brain !== "auto" ? cfg.brain
     : agents.indexOf(agentDefault) >= 0 ? agentDefault : "ollama"
 
+  // Troubleshooting goes to Omarchy's own agent, with its usual access, in a
+  // terminal. Only the FIX IT button starts it, never a model.
+  property var hand: function(agent, prompt) {}
+  readonly property string fixer: agents.indexOf(engine) >= 0 ? engine
+    : agentDefault && agentDefault !== "-" ? agentDefault : agents[0] || ""
+  function fix(input) {
+    if (!fixer) return
+    var text = String(input).trim()
+    for (var i = log.count - 1; !text && i >= 0; i--)
+      if (log.get(i).who === "you") text = log.get(i).text
+    say("Opening " + (names[fixer] || fixer) + " in a terminal.", "magic")
+    hand(fixer, text ? "Help me troubleshoot this on my Omarchy system: " + text : "")
+  }
+
   signal changed()
 
   readonly property string persona: "You are Mini, a small cheerful cat-eared anime girl who guards the user's computer and VPN. "
     + "You are playful, a bit dramatic and kind. Answer in one or two short sentences. Never use emojis. "
     + "Start every reply with exactly one of these tags: [happy] [worried] [sad] [magic]. "
     + "You cannot do anything on the computer yourself and must never claim that you did."
+    + (fixer ? " If they want something on this computer checked or fixed, tell them to press FIX IT." : "")
 
   readonly property var lines: ({
     vpnOn: ["Poof! We're invisible.", "All safe. I checked twice.", "Disguise on. Go do your thing.", "Guardian on duty. You relax.", "Encrypted and fabulous."],
