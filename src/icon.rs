@@ -1,7 +1,8 @@
 //! The app's own tray icon, plus recolouring for a logo the user picks.
-pub const TEAL: [u8; 3] = [0x5c, 0xb8, 0x9b];
+/// Paper: the colour of "all is well".
+pub const TEAL: [u8; 3] = [0xe4, 0xe0, 0xd8];
 pub const GREY: [u8; 3] = [0x96, 0x96, 0x96];
-pub const RED: [u8; 3] = [0xe0, 0x6c, 0x6c];
+pub const RED: [u8; 3] = [0xd9, 0x45, 0x2f];
 /// Her lines, on top of the state colour.
 const INK: [u8; 3] = [0x18, 0x18, 0x18];
 
@@ -107,7 +108,7 @@ mod tests {
         e.set_color(png::ColorType::Rgba);
         e.write_header().unwrap().write_image_data(&[255; 32]).unwrap();
         let out = super::from_png(&file, 4, super::Mood::Secured).unwrap();
-        assert_eq!(&out[0..4], &[0x5c, 0xb8, 0x9b, 0]); // padded row
-        assert_eq!(&out[16..20], &[0x5c, 0xb8, 0x9b, 255]);
+        assert_eq!(&out[0..4], &[0xe4, 0xe0, 0xd8, 0]); // padded row
+        assert_eq!(&out[16..20], &[0xe4, 0xe0, 0xd8, 255]);
     }
 }

@@ -15,9 +15,9 @@ const WORRIED: &[u8] = include_bytes!("../assets/art/teary-disc.png");
 const SAD: &[u8] = include_bytes!("../assets/art/tears-disc.png");
 const REGULAR: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf");
-const PANEL: [u8; 3] = [0x0e, 0x0e, 0x0e];
+const PANEL: [u8; 3] = [0x10, 0x10, 0x10];
 const EDGE: [u8; 3] = [0x33, 0x33, 0x33];
-const INK: [u8; 3] = [0xe4, 0xe4, 0xe4];
+const INK: [u8; 3] = [0xe4, 0xe0, 0xd8];
 
 /// What she might say. Each saying is up to four lines of 18 letters.
 pub fn sayings(mood: Mood) -> &'static [&'static [&'static str]] {

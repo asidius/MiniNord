@@ -6,21 +6,21 @@ import "../assets/fonts/MiniKana.otf";
 
 export struct Row { title: string, detail: string, kind: int, id: int, default: bool, tag: string, load: int, can-fav: bool, fav: bool }
 
-// Charcoal and teal, one look.
+// Paper on black: the Ryoku dossier look.
 export global C {
-    out property <color> bg: #0e0e0e;
-    out property <color> side: #1c1c1c;
-    out property <color> panel: #1c1c1c;
-    out property <color> raised: #2a2a2a;
-    out property <color> line: #ffffff1c;
-    out property <color> text: #e4e4e4;
-    out property <color> dim: #969696;
-    out property <color> blue: #5cb89b; // the accent
-    out property <color> tint: #1b2c27;
-    out property <color> ink: #181818;
+    out property <color> bg: #101010;
+    out property <color> side: #171717;
+    out property <color> panel: #1b1b1b;
+    out property <color> raised: #272727;
+    out property <color> line: #e4e0d824;
+    out property <color> text: #e4e0d8;
+    out property <color> dim: #98958e;
+    out property <color> blue: #e4e0d8; // the accent: paper
+    out property <color> tint: #2b2b29;
+    out property <color> ink: #121212;
     out property <color> warn: #e0b866;
-    out property <color> off: #e06c6c;
-    out property <length> radius: 2px;
+    out property <color> off: #d9452f;
+    out property <length> radius: 3px;
 }
 
 component Label inherits Text { color: C.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
@@ -36,6 +36,36 @@ component Kana inherits VerticalLayout {
         horizontal-alignment: center;
         height: 15px;
     }
+}
+
+component Jp inherits Text { font-family: "Noto Serif CJK JP"; color: C.dim; font-size: 12px; vertical-alignment: center; }
+
+// Printer's furniture: corner ticks, numbered headings, a barcode and crosses.
+component Ticks inherits Rectangle {
+    Rectangle { x: 0; y: 0; width: 7px; height: 1px; background: C.dim; }
+    Rectangle { x: 0; y: 0; width: 1px; height: 7px; background: C.dim; }
+    Rectangle { x: parent.width - 7px; y: parent.height - 1px; width: 7px; height: 1px; background: C.dim; }
+    Rectangle { x: parent.width - 1px; y: parent.height - 7px; width: 1px; height: 7px; background: C.dim; }
+}
+component Section inherits Rectangle {
+    in property <string> number;
+    in property <string> title;
+    height: 14px;
+    number-text := Text { x: 0; text: root.number; color: C.dim.with-alpha(0.6); font-size: 9px; vertical-alignment: center; height: parent.height; }
+    title-text := Text { x: 20px; text: root.title; color: C.dim; font-size: 9px; letter-spacing: 2px; vertical-alignment: center; height: parent.height; }
+    Rectangle { x: title-text.x + title-text.preferred-width + 8px; y: 7px; width: max(0px, parent.width - self.x); height: 1px; background: C.line; }
+}
+component Barcode inherits Rectangle {
+    height: 12px;
+    for bar[i] in [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1]: Rectangle {
+        x: i * 5px; width: bar * 1px; height: parent.height; background: C.dim.with-alpha(0.55);
+    }
+}
+component Cross inherits Rectangle {
+    width: 11px;
+    height: 11px;
+    Rectangle { y: 5px; height: 1px; background: C.dim.with-alpha(0.6); }
+    Rectangle { x: 5px; width: 1px; background: C.dim.with-alpha(0.6); }
 }
 
 component Button inherits Rectangle {
@@ -356,6 +386,10 @@ export component MainWindow inherits Window {
         Display { x: -6px; y: -34px; text: "NORD"; font-size: 210px; color: C.text.with-alpha(0.06); }
         Text { x: parent.width - 330px; y: parent.height - 320px; text: "猫"; font-family: "Noto Serif CJK JP"; font-size: 280px; color: C.text.with-alpha(0.05); }
     }
+    Cross { x: 208px; y: 10px; }
+    Cross { x: root.width - 20px; y: root.height - 20px; }
+    Cross { x: 208px; y: root.height - 20px; }
+
     // Drag the window by its top edge.
     TouchArea {
         x: 0; y: 0; width: parent.width; height: 44px;
@@ -374,17 +408,25 @@ export component MainWindow inherits Window {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.drag-window(); }
             }
         }
-        Image { x: 14px; y: 18px; width: 34px; height: 34px; source: root.mascot; }
-        Display { x: 58px; y: 17px; text: "Mini"; font-size: 30px; }
-        Rectangle { x: parent.width - 24px; y: 31px; width: 10px; height: 10px; border-radius: 5px; background: root.logged-in ? root.tone : C.dim; }
-        Rectangle { x: 14px; y: 66px; width: parent.width - 28px; height: 1px; background: C.line; }
+        Rectangle {
+            x: 10px; y: 12px; width: parent.width - 20px; height: 52px;
+            border-width: 1px;
+            border-color: C.line;
+            Ticks { }
+            Image { x: 9px; y: 10px; width: 32px; height: 32px; source: root.mascot; }
+            Display { x: 49px; y: 6px; height: 28px; text: "Mini"; font-size: 23px; vertical-alignment: center; }
+            Text { x: 49px; y: 35px; text: "//NORD_"; color: C.dim; font-size: 9px; letter-spacing: 2px; }
+            Rectangle { x: parent.width - 18px; y: 10px; width: 8px; height: 8px; border-radius: 4px; background: root.logged-in ? root.tone : C.dim; }
+        }
+        if root.logged-in: Section { x: 14px; y: 80px; width: parent.width - 28px; number: "01"; title: "OVERVIEW"; }
         if root.logged-in: VerticalLayout {
-            x: 12px; y: 80px; width: parent.width - 24px; height: self.preferred-height; spacing: 4px;
+            x: 12px; y: 102px; width: parent.width - 24px; height: self.preferred-height; spacing: 4px;
             for name[i] in ["Home", "Servers", "Squad"]: Rectangle {
                 height: 36px;
                 border-radius: C.radius;
-                background: root.tab == i ? C.tint : nav.has-hover ? C.panel : transparent;
-                Label { x: 12px; text: name; font-size: 13px; color: root.tab == i ? C.blue : C.text; font-weight: root.tab == i ? 700 : 400; }
+                background: root.tab == i ? C.text : nav.has-hover ? C.raised : transparent;
+                Label { x: 12px; width: parent.width - 60px; text: (root.tab == i ? "// " : "") + name; font-size: 13px; color: root.tab == i ? C.ink : C.text; font-weight: root.tab == i ? 700 : 400; }
+                Jp { x: parent.width - 40px; width: 30px; height: parent.height; horizontal-alignment: right; text: i == 0 ? "本部" : i == 1 ? "接続" : "仲間"; color: root.tab == i ? C.ink : C.dim.with-alpha(0.7); }
                 nav := TouchArea { mouse-cursor: pointer; clicked => { root.tab = i; root.picking = false; root.split-view = false; } }
             }
         }
@@ -393,6 +435,7 @@ export component MainWindow inherits Window {
             source: root.tab == 1 ? @image-url("../assets/art/side-reader.png") : root.split-view ? @image-url("../assets/art/side-twins.png")
                 : root.kill-switch ? @image-url("../assets/art/side-guard.png") : @image-url("../assets/art/side-plumber.png");
         }
+        Barcode { x: 14px; y: parent.height - 50px; width: 140px; }
         Label { x: 14px; y: parent.height - 34px; width: parent.width - 28px; text: root.version; color: C.dim; font-size: 10px; }
     }
 
@@ -429,6 +472,13 @@ export component MainWindow inherits Window {
             x: 14px; y: 30px; width: 322px; height: parent.height - 46px;
             alignment: center;
             spacing: 8px;
+            HorizontalLayout {
+                height: 14px;
+                spacing: 6px;
+                Jp { text: "守"; font-size: 12px; }
+                Text { text: "STATUS DOSSIER"; color: C.dim; font-size: 9px; letter-spacing: 2px; vertical-alignment: center; }
+                Rectangle { }
+            }
             Display {
                 text: root.mood == 0 ? "Exposed." : root.mood == 1 ? "Connecting" : root.mood == 2 ? "Checking" : root.mood == 3 ? "Secured." : root.mood == 4 ? "No internet" : "Retrying";
                 font-size: 42px;
