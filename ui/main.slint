@@ -380,6 +380,9 @@ export component MainWindow inherits Window {
     callback close-window();
 
 
+    // Paper grain on the window.
+    Image { x: 0; y: 0; width: parent.width; height: parent.height; source: @image-url("../assets/grain.png"); horizontal-tiling: repeat; vertical-tiling: repeat; }
+
     // Behind everything on the home and sign-in screens.
     if root.tab == 0 || !root.logged-in: Rectangle {
         x: 200px; y: 0; width: 700px; height: parent.height; clip: true;
@@ -402,6 +405,7 @@ export component MainWindow inherits Window {
     Rectangle {
         x: 0; y: 0; width: 200px; height: parent.height;
         background: C.side;
+        Image { x: 0; y: 0; width: parent.width; height: parent.height; source: @image-url("../assets/grain.png"); horizontal-tiling: repeat; vertical-tiling: repeat; }
         TouchArea {
             height: 70px; y: 0;
             pointer-event(e) => {
