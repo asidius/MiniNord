@@ -30,6 +30,8 @@ jobs:
           echo "number=$base.$(( ${last:--1} + 1 ))" >> "$GITHUB_OUTPUT"
   arch-package:
     needs: version
+    # Skipped on test branches while the work is on Windows.
+    if: ${{ !startsWith(github.ref, 'refs/heads/test/') }}
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -53,6 +55,7 @@ jobs:
           path: mininord-x86_64.pkg.tar.zst
   windows-exe:
     needs: [version, arch-package]
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.arch-package.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -82,6 +85,7 @@ jobs:
             MiniNord.exe
   windows-test:
     needs: windows-exe
+    if: ${{ !cancelled() && needs.windows-exe.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
