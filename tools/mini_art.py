@@ -141,27 +141,37 @@ def main():
     icons()
 
 
-def icons():
-    """The app's logo, as drawn: only cropped to the drawing and scaled."""
-    im = Image.open(ASSETS / "source" / "logo.png").convert("RGBA")
+def mark(name):
+    """A logo as drawn, only cropped to the drawing and squared."""
+    im = Image.open(ASSETS / "source" / f"{name}.png").convert("RGBA")
     im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 25 else 0).getbbox())
     side = max(im.size)
-    mark = Image.new("RGBA", (side, side))
-    mark.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
-    # The window's sidebar and the tray, which colours a disc behind the lines.
-    (ASSETS / "mascot.rgba").write_bytes(mark.resize((80, 80), Image.LANCZOS).tobytes())
+    out = Image.new("RGBA", (side, side))
+    out.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
+    return out
+
+
+def tile(art, inner):
+    """The logo on a near-black tile, so it shows on any taskbar."""
+    out = Image.new("RGBA", (1024, 1024))
+    ImageDraw.Draw(out).rounded_rectangle((0, 0, 1023, 1023), 180, fill=(14, 14, 14, 255))
+    out.alpha_composite(art.resize((inner, inner), Image.LANCZOS), ((1024 - inner) // 2,) * 2)
+    return out
+
+
+def icons():
+    """The simple logo wherever it is small, the detailed one where its lines can be seen."""
+    large, small = tile(mark("logo"), 940), tile(mark("logo_small"), 860)
+    # The window's sidebar and the tray, which colours a tile behind the shape.
+    (ASSETS / "mascot.rgba").write_bytes(mark("logo_small").resize((80, 80), Image.LANCZOS).tobytes())
     tray = Image.new("RGBA", (64, 64))
-    tray.paste(mark.resize((60, 60), Image.LANCZOS), (2, 2))
+    tray.paste(mark("logo_small").resize((56, 56), Image.LANCZOS), (4, 4))
     (ASSETS / "tray.alpha").write_bytes(tray.getchannel("A").tobytes())
-    # The program icon: the logo on a near-black tile, so it shows on any taskbar.
-    tile = Image.new("RGBA", (1024, 1024))
-    ImageDraw.Draw(tile).rounded_rectangle((0, 0, 1023, 1023), 180, fill=(14, 14, 14, 255))
-    tile.alpha_composite(mark.resize((940, 940), Image.LANCZOS), (42, 42))
     sizes = [16, 24, 32, 48, 64, 128, 256]
-    frames = [tile.resize((n, n), Image.LANCZOS) for n in sizes]
+    frames = [(small if n <= 48 else large).resize((n, n), Image.LANCZOS) for n in sizes]
     frames[-1].save(ASSETS / "app.ico", sizes=[(n, n) for n in sizes], append_images=frames[:-1])
     frames[-1].save(ASSETS / "logo.png", optimize=True)
-    tile.resize((128, 128), Image.LANCZOS).save(ASSETS.parent / "linux" / "mininord.png", optimize=True)
+    large.resize((128, 128), Image.LANCZOS).save(ASSETS.parent / "linux" / "mininord.png", optimize=True)
 
 
 if __name__ == "__main__":
