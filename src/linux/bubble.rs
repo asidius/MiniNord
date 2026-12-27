@@ -263,16 +263,16 @@ impl State {
     fn draw(&mut self, age: u64) {
         let Some((layer, _)) = &self.surface else { return };
         let Some(s) = &self.saying else { return };
-        let art = render(s.mood, s.news, s.line, age, TAIL_X, true);
+        // Drawn at the screen's own size, so the lettering stays sharp.
+        let k = self.scale.max(1) as usize;
+        let art = render(s.mood, s.news, s.line, age, TAIL_X, true, k);
         if art == self.drawn {
             return;
         }
-        // Whole-number scaling keeps the pixels square.
-        let k = self.scale.max(1) as usize;
         let (w, h) = (W * k, H * k);
         let Ok((buffer, canvas)) = self.pool.create_buffer(w as i32, h as i32, w as i32 * 4, wl_shm::Format::Argb8888) else { return };
         for (i, px) in canvas.chunks_exact_mut(4).take(w * h).enumerate() {
-            let s = ((i / w / k) * W + i % w / k) * 4;
+            let s = i * 4;
             // Premultiplied BGRA; alpha is only ever 0 or 255.
             px.copy_from_slice(&if art[s + 3] == 0 { [0; 4] } else { [art[s + 2], art[s + 1], art[s], 255] });
         }

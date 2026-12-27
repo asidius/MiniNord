@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![cfg_attr(feature = "demo", allow(dead_code, unused_imports))]
 
+mod anim;
 mod app;
 mod clock;
 mod log;

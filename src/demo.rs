@@ -23,6 +23,7 @@ impl Tray {
     }
     pub fn set(&self, _: crate::icon::Mood, _: bool, _: &str) {}
     pub fn reload_icons(&self) {}
+    pub fn keep(&self) {}
     pub fn offer_update(&self, _: &str) {}
     pub fn set_menu(&self, _: crate::config::TrayMenu) {}
     pub fn set_quiet(&self, _: bool) {}

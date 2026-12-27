@@ -9,6 +9,16 @@ static CHECK: AtomicU64 = AtomicU64::new(0);
 
 slint::include_modules!();
 
+/// What her movement was last made from.
+#[derive(Default)]
+struct Moving {
+    art: slint::Image,
+    pixels: Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
+    since: f32,
+    hops: i32,
+    hopped: f32,
+}
+
 struct App {
     window: Option<MainWindow>,
     tray: Tray,
@@ -40,6 +50,9 @@ struct App {
     face: RefCell<mini::Mini>,
     clock: std::time::Instant,
     ticker: slint::Timer,
+    /// Mini's movement: its own faster clock, and what it was last drawing.
+    mover: slint::Timer,
+    motion: Moving,
     /// Waiting for the tunnel to come down before doing this.
     after_off: Option<After>,
     /// What the current connection was asked for, to go back to after a pause.
@@ -347,6 +360,7 @@ impl App {
 
     /// Once a second.
     fn second(&mut self) {
+        self.tray.keep();
         if let Some(until) = self.paused {
             if SystemTime::now() >= until {
                 self.resume();
@@ -851,6 +865,35 @@ impl App {
         w.set_line(face.line.into());
     }
 
+    fn animate(&mut self) {
+        let Some(w) = &self.window else {
+            self.mover.stop();
+            return;
+        };
+        if w.window().is_minimized() || !w.window().is_visible() {
+            return;
+        }
+        let now = self.clock.elapsed().as_secs_f32();
+        let g = w.global::<Anim>();
+        let art = g.get_art();
+        let m = &mut self.motion;
+        if art != m.art {
+            m.pixels = art.to_rgba8_premultiplied();
+            m.art = art;
+            m.since = now;
+        }
+        if g.get_hops() != m.hops {
+            m.hops = g.get_hops();
+            m.hopped = now;
+        }
+        let Some(pixels) = &m.pixels else { return };
+        let px = w.window().scale_factor();
+        let (width, height) = ((g.get_width() * px).round() as u32, (g.get_height() * px).round() as u32);
+        let asleep = w.global::<Mini>().get_asleep();
+        let motion = crate::anim::motion(g.get_pose(), asleep, now, now - m.since, now - m.hopped);
+        g.set_frame(crate::anim::render(pixels, width, height, px, g.get_bust(), motion));
+    }
+
     fn tick(&mut self) {
         match &self.window {
             Some(w) if !w.window().is_minimized() => self.draw_face(),
@@ -878,6 +921,7 @@ impl App {
             let _ = w.show();
             w.window().set_minimized(false);
             self.ticker.start(slint::TimerMode::Repeated, Duration::from_millis(60), || with(App::tick));
+            self.mover.start(slint::TimerMode::Repeated, Duration::from_millis(33), || with(App::animate));
         }
     }
 
@@ -1194,7 +1238,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     tray.set_quiet(settings.quiet);
     log::add(&format!("MiniNord {} started", update::show(update::version())));
     let requested = settings.default_target.clone();
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), after_off: None, requested, paused: None, since: None, ip: None, switches: 0, clockwork: Default::default(), remarked: Vec::new(), menu: Default::default(), running: Vec::new() }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), mover: Default::default(), motion: Default::default(), after_off: None, requested, paused: None, since: None, ip: None, switches: 0, clockwork: Default::default(), remarked: Vec::new(), menu: Default::default(), running: Vec::new() }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();

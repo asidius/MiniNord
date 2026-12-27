@@ -250,6 +250,20 @@ impl Tray {
         bubble::offer(self.0, news_clicked);
     }
 
+    /// Put the icon back if the taskbar has lost it: it wasn't ready when we
+    /// started, or a replacement taskbar restarted without saying so.
+    pub fn keep(&self) {
+        STATE.with(|s| {
+            if let Some(s) = s.borrow().as_ref() {
+                unsafe {
+                    if Shell_NotifyIconW(NIM_MODIFY, &data(self.0, s)) == 0 {
+                        Shell_NotifyIconW(NIM_ADD, &data(self.0, s));
+                    }
+                }
+            }
+        });
+    }
+
     /// Pick up a newly chosen logo.
     pub fn reload_icons(&self) {
         STATE.with(|s| {

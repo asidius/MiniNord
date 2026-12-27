@@ -149,6 +149,17 @@ component Load inherits Rectangle {
 }
 
 // What Mini's face is doing; the app drives it.
+// The stage says what to draw and where; the app sends back each frame of her movement.
+export global Anim {
+    in-out property <image> art;
+    in-out property <int> pose;
+    in-out property <bool> bust;
+    in-out property <length> width;
+    in-out property <length> height;
+    in-out property <int> hops;
+    in property <image> frame;
+}
+
 export global Mini {
     // 0 as drawn, 1 open, 2 half, 3 closed, 4 happy, 5 squeezed, 6 teary, 7 wink
     in property <int> eyes;
@@ -181,30 +192,34 @@ component Stage inherits Rectangle {
     property <float> ey: pose == 0 ? 116 : pose == 1 ? 196 : pose == 2 ? 121 : pose == 3 ? 121 : pose == 4 ? 183 : pose == 5 ? 189 : 157;
     property <float> apart: pose == 0 ? 50 : pose == 1 ? 93 : pose == 2 ? 47 : pose == 3 ? 54 : pose == 4 ? 92 : pose == 5 ? 107 : 69;
     property <bool> bust: pose == 1 || pose == 4 || pose == 5;
-    property <float> scale: min(self.width / 1px / art.width, self.height / 1px / art.height);
+    property <float> scale: 0.96 * min(self.width / 1px / art.width, self.height / 1px / art.height);
     property <length> w: art.width * scale * 1px;
     property <length> h: art.height * scale * 1px;
 
-    Image {
-        x: (parent.width - root.w) / 2;
-        // Breathing: two pixels. Busts sit on the floor.
-        y: (root.bust ? parent.height - root.h : (parent.height - root.h) / 2) + (Mini.bob ? 2px : 0px);
-        width: root.w;
-        height: root.h;
-        source: root.art;
+    function tell() {
+        Anim.art = root.art;
+        Anim.pose = root.pose;
+        Anim.bust = root.bust;
+        Anim.width = root.width;
+        Anim.height = root.height;
     }
+    init => { root.tell(); }
+    changed art => { root.tell(); }
+    changed width => { root.tell(); }
+    changed height => { root.tell(); }
+    Image { x: 0; y: 0; width: parent.width; height: parent.height; source: Anim.frame; }
     if Mini.asleep: Label { x: parent.width - 60px; y: Mini.bob ? 40px : 48px; text: "z Z"; color: C.blue; font-size: 18px; font-weight: 700; }
     ta := TouchArea {
         // The pointer as if on a face 95 px between the eyes, which the touch zones are drawn for.
         property <float> ax: (self.mouse-x - (root.width - root.w) / 2) / 1px / root.scale;
-        property <float> ay: (self.mouse-y - (root.bust ? root.height - root.h : (root.height - root.h) / 2)) / 1px / root.scale;
+        property <float> ay: (self.mouse-y - (root.bust ? root.height - root.h + 8px : (root.height - root.h) / 2)) / 1px / root.scale;
         property <float> px: 209.9 + (self.ax - root.ex) * 95 / root.apart;
         property <float> py: 201 + (self.ay - root.ey) * 95 / root.apart;
         changed mouse-x => { if (self.has-hover) { Mini.hovered(0, self.px, self.py); } }
         changed mouse-y => { if (self.has-hover) { Mini.hovered(0, self.px, self.py); } }
         changed has-hover => { if (!self.has-hover) { Mini.left(); } }
         mouse-cursor: MouseCursor.pointer;
-        clicked => { Mini.clicked(0, self.px, self.py); }
+        clicked => { Anim.hops += 1; Mini.clicked(0, self.px, self.py); }
     }
 }
 

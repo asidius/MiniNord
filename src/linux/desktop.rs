@@ -131,6 +131,8 @@ impl Tray {
             b.quiet(on);
         }
     }
+    /// The tray host re-asks for the icon itself.
+    pub fn keep(&self) {}
     pub fn reload_icons(&self) {
         if let Some(h) = &self.0 {
             h.update(|_| {});

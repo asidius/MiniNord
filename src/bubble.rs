@@ -1,6 +1,7 @@
-//! The mascot's pixel speech bubble, drawn into a plain RGBA buffer so it can be
+//! The mascot's speech bubble, in the app's own look, drawn into a plain RGBA buffer so it can be
 //! checked anywhere. `win::bubble` and `linux::bubble` put it on screen.
 use crate::icon::Mood;
+use std::sync::OnceLock;
 
 pub const W: usize = 356;
 pub const H: usize = 132;
@@ -8,56 +9,56 @@ const BODY_W: i32 = 340;
 const BODY_H: i32 = 104;
 const POP_MS: u64 = 240;
 const TYPE_MS: u64 = 28;
-// Her three faces, made by tools/mini_art.py.
-const HAPPY: &[u8] = include_bytes!("../assets/mascot.rgba");
-const WORRIED: &[u8] = include_bytes!("../assets/mascot_worried.rgba");
-const SAD: &[u8] = include_bytes!("../assets/mascot_sad.rgba");
-
-/// The bubble's fill and lettering.
-fn paper() -> ([u8; 3], [u8; 3]) {
-    ([0x2c, 0x2c, 0x2c], [0xe4, 0xe4, 0xe4])
-}
+// Her three faces, as cut from the sheet.
+const HAPPY: &[u8] = include_bytes!("../assets/art/smile-disc.png");
+const WORRIED: &[u8] = include_bytes!("../assets/art/teary-disc.png");
+const SAD: &[u8] = include_bytes!("../assets/art/tears-disc.png");
+const REGULAR: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
+const BOLD: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf");
+const PANEL: [u8; 3] = [0x23, 0x23, 0x23];
+const EDGE: [u8; 3] = [0x40, 0x40, 0x40];
+const INK: [u8; 3] = [0xe4, 0xe4, 0xe4];
 
 /// What she might say. Each saying is up to four lines of 18 letters.
 pub fn sayings(mood: Mood) -> &'static [&'static [&'static str]] {
     match mood {
         Mood::Off => &[
-            &["PSST... I'M", "EXPOSED OUT HERE.", "CONNECT ME?"],
-            &["HEY! YOUR IP IS", "SHOWING. HOW", "EMBARRASSING!"],
-            &["I FEEL SO", "UNPROTECTED...", "CLICK ME!"],
-            &["UM... EVERYONE", "CAN SEE US.", "HIDE ME, PLEASE?"],
-            &["NO VPN? BOLD.", "VERY BOLD.", "I'M SWEATING."],
-            &["YOUR ISP IS", "TAKING NOTES.", "JUST SAYING..."],
-            &["DON'T LEAVE ME", "OUT IN THE COLD!", "CONNECT?"],
-            &["ONE LITTLE CLICK", "AND WE VANISH.", "PRETTY PLEASE?"],
+            &["Psst... I'm", "exposed out here.", "Connect me?"],
+            &["Hey! Your IP is", "showing. How", "embarrassing!"],
+            &["I feel so", "unprotected...", "Click me!"],
+            &["Um... Everyone", "can see us.", "Hide me, please?"],
+            &["No VPN? Bold.", "Very bold.", "I'm sweating."],
+            &["Your ISP is", "taking notes.", "Just saying..."],
+            &["Don't leave me", "out in the cold!", "Connect?"],
+            &["One little click", "and we vanish.", "Pretty please?"],
         ],
         Mood::Retry => &[
-            &["CAN'T GET THROUGH.", "STILL TRYING..."],
-            &["KNOCK KNOCK...", "SERVER? HELLO?"],
-            &["THE SERVER IS", "IGNORING ME.", "RUDE!"],
-            &["HANG ON, I'M", "TRYING ANOTHER", "DOOR!"],
-            &["ALMOST... ALMOST..", "NOPE. AGAIN!"],
-            &["I WILL NOT", "GIVE UP! PROBABLY."],
+            &["Can't get through.", "Still trying..."],
+            &["Knock knock...", "Server? Hello?"],
+            &["The server is", "ignoring me.", "Rude!"],
+            &["Hang on, I'm", "trying another", "door!"],
+            &["Almost... Almost..", "Nope. Again!"],
+            &["I will not", "give up! Probably."],
         ],
         Mood::NoNet => &[
-            &["I'M IN, BUT", "NOTHING'S GETTING", "THROUGH..."],
-            &["THE TUBES ARE", "CLOGGED! SEND", "HELP..."],
-            &["HELLO, INTERNET?", "WHERE DID YOU GO?"],
-            &["CONNECTED TO...", "ABSOLUTELY", "NOTHING. WAAAH!"],
-            &["I SWEAR IT WAS", "HERE A SECOND", "AGO!"],
-            &["MY PACKETS WENT", "OUT AND NEVER", "CAME HOME..."],
-            &["IT'S NOT ME,", "IT'S THE SERVER.", "SNIFF..."],
-            &["TRY ANOTHER", "SERVER? I'LL STOP", "CRYING. MAYBE."],
+            &["I'm in, but", "nothing's getting", "through..."],
+            &["The tubes are", "clogged! Send", "help..."],
+            &["Hello, internet?", "Where did you go?"],
+            &["Connected to...", "Absolutely", "nothing. Waaah!"],
+            &["I swear it was", "here a second", "ago!"],
+            &["My packets went", "out and never", "came home..."],
+            &["It's not me,", "it's the server.", "Sniff..."],
+            &["Try another", "server? I'll stop", "crying. Maybe."],
         ],
         Mood::Secured => &[
-            &["ALL WRAPPED UP.", "NOBODY'S PEEKING!"],
-            &["NINJA MODE: ON.", "YOU NEVER SAW ME."],
-            &["SAFE AND SNUG!", "GO DO YOUR THING."],
-            &["POOF! WE'RE", "INVISIBLE NOW."],
-            &["YOUR SECRETS ARE", "SAFE WITH ME."],
-            &["ENCRYPTED AND", "ADORABLE. YOU'RE", "WELCOME!"],
-            &["I'VE GOT YOUR", "BACK. HAVE FUN!"],
-            &["TUNNEL SEALED.", "TEE HEE!"],
+            &["All wrapped up.", "Nobody's peeking!"],
+            &["Ninja mode: on.", "You never saw me."],
+            &["Safe and snug!", "Go do your thing."],
+            &["Poof! We're", "invisible now."],
+            &["Your secrets are", "safe with me."],
+            &["Encrypted and", "adorable. You're", "welcome!"],
+            &["I've got your", "back. Have fun!"],
+            &["Tunnel sealed.", "Tee hee!"],
         ],
         Mood::Busy | Mood::Checking => &[],
     }
@@ -72,165 +73,151 @@ pub fn pick(mood: Mood, last: Option<usize>, seed: usize) -> usize {
     }
 }
 
-/// 5x7 capitals, one row per byte, high bit of five on the left.
-fn glyph(c: char) -> Option<[u8; 7]> {
-    Some(match c {
-        'A' => [14, 17, 17, 31, 17, 17, 17],
-        'B' => [30, 17, 17, 30, 17, 17, 30],
-        'C' => [14, 17, 16, 16, 16, 17, 14],
-        'D' => [30, 17, 17, 17, 17, 17, 30],
-        'E' => [31, 16, 16, 30, 16, 16, 31],
-        'F' => [31, 16, 16, 30, 16, 16, 16],
-        'G' => [14, 17, 16, 23, 17, 17, 15],
-        'H' => [17, 17, 17, 31, 17, 17, 17],
-        'I' => [14, 4, 4, 4, 4, 4, 14],
-        'J' => [7, 2, 2, 2, 2, 18, 12],
-        'K' => [17, 18, 20, 24, 20, 18, 17],
-        'L' => [16, 16, 16, 16, 16, 16, 31],
-        'M' => [17, 27, 21, 21, 17, 17, 17],
-        'N' => [17, 25, 25, 21, 19, 19, 17],
-        'O' => [14, 17, 17, 17, 17, 17, 14],
-        'P' => [30, 17, 17, 30, 16, 16, 16],
-        'Q' => [14, 17, 17, 17, 21, 18, 13],
-        'R' => [30, 17, 17, 30, 20, 18, 17],
-        'S' => [15, 16, 16, 14, 1, 1, 30],
-        'T' => [31, 4, 4, 4, 4, 4, 4],
-        'U' => [17, 17, 17, 17, 17, 17, 14],
-        'V' => [17, 17, 17, 17, 17, 10, 4],
-        'W' => [17, 17, 17, 21, 21, 27, 17],
-        'X' => [17, 17, 10, 4, 10, 17, 17],
-        'Y' => [17, 17, 10, 4, 4, 4, 4],
-        'Z' => [31, 1, 2, 4, 8, 16, 31],
-        ':' => [0, 12, 12, 0, 12, 12, 0],
-        '.' => [0, 0, 0, 0, 0, 12, 12],
-        ',' => [0, 0, 0, 0, 12, 4, 8],
-        '!' => [4, 4, 4, 4, 4, 0, 4],
-        '?' => [14, 17, 1, 2, 4, 0, 4],
-        '\'' => [4, 4, 8, 0, 0, 0, 0],
-        ' ' => [0; 7],
-        _ => return None,
-    })
+/// A picture `k` times the bubble's logical size.
+struct Canvas {
+    px: Vec<u8>,
+    k: usize,
 }
 
-struct Canvas(Vec<u8>);
-
 impl Canvas {
+    fn new(k: usize) -> Canvas {
+        Canvas { px: vec![0; W * H * 4 * k * k], k }
+    }
+
+    /// Lays `c` over a screen pixel; `a` is how much of it.
+    fn blend(&mut self, x: i32, y: i32, c: [u8; 3], a: u32) {
+        let (w, h) = ((W * self.k) as i32, (H * self.k) as i32);
+        if x < 0 || y < 0 || x >= w || y >= h || a == 0 {
+            return;
+        }
+        let i = (y * w + x) as usize * 4;
+        for n in 0..3 {
+            self.px[i + n] = ((c[n] as u32 * a + self.px[i + n] as u32 * (255 - a)) / 255) as u8;
+        }
+        self.px[i + 3] = 255;
+    }
+
+    /// A rectangle in logical pixels.
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 3]) {
-        for py in y.max(0)..(y + h).min(H as i32) {
-            for px in x.max(0)..(x + w).min(W as i32) {
-                let i = (py as usize * W + px as usize) * 4;
-                self.0[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+        let k = self.k as i32;
+        for py in y * k..(y + h) * k {
+            for px in x * k..(x + w) * k {
+                self.blend(px, py, c, 255);
             }
         }
     }
 
-    /// A box with stepped, pixel-rounded corners.
-    fn rounded(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 3]) {
-        self.rect(x + 8, y, w - 16, h, c);
-        self.rect(x + 4, y + 4, w - 8, h - 8, c);
-        self.rect(x, y + 8, w, h - 16, c);
+    /// Writes `text` with its baseline at `y`.
+    fn text(&mut self, font: &fontdue::Font, size: f32, x: i32, y: i32, text: &str, c: [u8; 3]) {
+        let k = self.k as f32;
+        let mut pen = x as f32 * k;
+        for ch in text.chars() {
+            let (m, cover) = font.rasterize(ch, size * k);
+            let (left, top) = (pen.round() as i32 + m.xmin, y * self.k as i32 - m.height as i32 - m.ymin);
+            for (i, a) in cover.iter().enumerate() {
+                self.blend(left + (i % m.width.max(1)) as i32, top + (i / m.width.max(1)) as i32, c, *a as u32);
+            }
+            pen += m.advance_width;
+        }
+    }
+
+    /// A PNG fitted into a `size` square, averaged down so no line of a face is skipped.
+    fn picture(&mut self, data: &[u8], x: i32, y: i32, size: i32) {
+        let Ok(mut reader) = png::Decoder::new(data).read_info() else { return };
+        let mut raw = vec![0; reader.output_buffer_size()];
+        let Ok(info) = reader.next_frame(&mut raw) else { return };
+        if info.color_type != png::ColorType::Rgba {
+            return;
+        }
+        let (side, out) = (info.width as usize, size as usize * self.k);
+        for row in 0..out {
+            for col in 0..out {
+                let (x0, y0) = (col * side / out, row * side / out);
+                let (x1, y1) = (((col + 1) * side / out).max(x0 + 1), ((row + 1) * side / out).max(y0 + 1));
+                let mut sum = [0u32; 4];
+                for sy in y0..y1 {
+                    for sx in x0..x1 {
+                        let p = &raw[(sy * side + sx) * 4..][..4];
+                        for n in 0..3 {
+                            sum[n] += p[n] as u32 * p[3] as u32;
+                        }
+                        sum[3] += p[3] as u32;
+                    }
+                }
+                if sum[3] > 0 {
+                    let c = [0, 1, 2].map(|n| (sum[n] / sum[3]) as u8);
+                    let a = sum[3] / ((x1 - x0) * (y1 - y0)) as u32;
+                    self.blend(x * self.k as i32 + col as i32, y * self.k as i32 + row as i32, c, a);
+                }
+            }
+        }
     }
 }
 
-/// What her bubble says when a newer build is out.
-pub const UPDATE_WORDS: &[&str] = &["OOH! NEW VERSION!", "CLICK ME AND", "TAKE A LOOK?"];
+fn font(data: &'static [u8], cell: &'static OnceLock<fontdue::Font>) -> &'static fontdue::Font {
+    cell.get_or_init(|| fontdue::Font::from_bytes(data, Default::default()).expect("built-in font"))
+}
 
-/// Straight-alpha RGBA, `W` x `H`. `tail_x` points at the tray icon; `below`
-/// puts the bubble under it, for a taskbar at the top.
-pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below: bool) -> Vec<u8> {
+/// What her bubble says when a newer build is out.
+pub const UPDATE_WORDS: &[&str] = &["Ooh! New version!", "Click me and", "take a look?"];
+
+/// Straight-alpha RGBA, `W` x `H` times `k`; alpha is only ever 0 or 255. `tail_x`
+/// points at the tray icon; `below` puts the bubble under it, for a taskbar at the top.
+pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below: bool, k: usize) -> Vec<u8> {
+    static FACE: OnceLock<fontdue::Font> = OnceLock::new();
+    static HEAVY: OnceLock<fontdue::Font> = OnceLock::new();
+    let (plain, bold) = (font(REGULAR, &FACE), font(BOLD, &HEAVY));
     // The news is cheerful, however things are going.
     let mood = if news { Mood::Secured } else { mood };
-    let mut c = Canvas(vec![0; W * H * 4]);
+    let mut c = Canvas::new(k.max(1));
     let accent = mood.colour();
-    let (bg, ink) = paper();
-    let (bx, by) = (8, if below { 20 } else { 8 });
+    let bx = 8;
+    // It slides the last few pixels into place.
+    let slide = (POP_MS.saturating_sub(t) * 8 / POP_MS) as i32;
+    let by = if below { 16 + slide } else { 12 - slide };
     let tail_x = tail_x.clamp(bx + 24, bx + BODY_W - 24);
 
-    c.rounded(bx, by, BODY_W, BODY_H, accent);
-    c.rounded(bx + 4, by + 4, BODY_W - 8, BODY_H - 8, bg);
-    for step in 0..3 {
-        let half = 12 - step * 4;
-        let y = if below { by - 4 - step * 4 } else { by + BODY_H + step * 4 };
-        c.rect(tail_x - half - 4, y, half * 2 + 8, 4, accent);
-        let inner = if below { y + 4 } else { y - 4 };
-        c.rect(tail_x - half, inner, half * 2, 4, bg);
+    c.rect(bx, by, BODY_W, BODY_H, EDGE);
+    c.rect(bx + 1, by + 1, BODY_W - 2, BODY_H - 2, PANEL);
+    c.rect(bx, by, 3, BODY_H, accent);
+    for step in 0..8 {
+        let half = 8 - step;
+        let y = if below { by - step } else { by + BODY_H - 1 + step };
+        c.rect(tail_x - half, y, half * 2, 1, EDGE);
+        c.rect(tail_x - half + 1, y, half * 2 - 2, 1, PANEL);
     }
 
     // Mascot: bobs gently, and shakes now and then when unprotected.
-    let bob = [0, 0, 2, 2][(t / 260 % 4) as usize];
+    let bob = [0, 0, 1, 1][(t / 260 % 4) as usize];
     let shake = if matches!(mood, Mood::Off | Mood::Retry) && t % 3000 > 2600 { [-2, 2][(t / 60 % 2) as usize] } else { 0 };
-    let (mx, my) = (bx + 14 + shake, by + 11 + bob);
-    let [happy, worried, sad] = [HAPPY, WORRIED, SAD];
     let face = match mood {
-        Mood::Off | Mood::Retry => worried,
-        Mood::NoNet => sad,
-        _ => happy,
+        Mood::Off | Mood::Retry => WORRIED,
+        Mood::NoNet => SAD,
+        _ => HAPPY,
     };
-    for (i, p) in face.chunks_exact(4).enumerate() {
-        if p[3] > 127 {
-            c.rect(mx + (i % 80) as i32, my + (i / 80) as i32, 1, 1, [p[0], p[1], p[2]]);
-        }
-    }
+    c.picture(face, bx + 12 + shake, by + 10 + bob, 84);
+
+    let left_edge = bx + 108;
+    c.text(bold, 12.0, left_edge, by + 22, "MINI", accent);
+    c.rect(left_edge + 38, by + 15, 6, 6, accent);
 
     // Words appear a letter at a time.
     let text = if news { UPDATE_WORDS } else { sayings(mood).get(saying).copied().unwrap_or_default() };
     let mut left = (t.saturating_sub(POP_MS) / TYPE_MS) as usize;
-    let top = by + (BODY_H - (text.len() as i32 * 22 - 8)) / 2;
     for (n, line) in text.iter().enumerate() {
-        for (k, g) in line.chars().take(left).filter_map(glyph).enumerate() {
-            for (row, bits) in g.iter().enumerate() {
-                for col in 0..5 {
-                    if bits & (16 >> col) != 0 {
-                        c.rect(bx + 108 + k as i32 * 12 + col * 2, top + n as i32 * 22 + row as i32 * 2, 2, 2, ink);
-                    }
-                }
-            }
-        }
+        let shown: String = line.chars().take(left).collect();
+        c.text(plain, 14.0, left_edge, by + 44 + n as i32 * 17, &shown, INK);
         left = left.saturating_sub(line.len());
     }
 
-    let (right, low) = (bx + BODY_W - 26, by + BODY_H - 20);
-    match mood {
-        // Blinking "!".
-        Mood::Off | Mood::Retry if t / 450 % 2 == 0 => {
-            c.rect(right + 6, by + 12, 4, 12, accent);
-            c.rect(right + 6, by + 28, 4, 4, accent);
-        }
-        // Waiting dots.
-        Mood::NoNet => {
-            for d in 0..3 {
-                let lift = if t / 300 % 3 == d as u64 { 4 } else { 0 };
-                c.rect(right - 18 + d * 10, low - lift, 6, 6, accent);
-            }
-        }
-        // Twinkles.
-        Mood::Secured => {
-            for (n, (x, y)) in [(right + 4, by + 16), (right - 14, low), (mx + 76, by + 12)].into_iter().enumerate() {
-                let r = [2, 4, 6, 4][((t / 200 + n as u64) % 4) as usize];
-                c.rect(x - r, y, r * 2 + 2, 2, ink);
-                c.rect(x, y - r, 2, r * 2 + 2, ink);
-            }
-        }
-        _ => {}
-    }
-
-    // Pop out of the tail tip.
-    if t >= POP_MS {
-        return c.0;
-    }
-    let scale = [0.55, 0.85, 1.04, 1.02][(t * 4 / POP_MS) as usize];
-    let (ax, ay) = (tail_x as f32, if below { (by - 12) as f32 } else { (by + BODY_H + 12) as f32 });
-    let mut out = vec![0; W * H * 4];
-    for y in 0..H {
-        for x in 0..W {
-            let (sx, sy) = ((ax + (x as f32 - ax) / scale).floor(), (ay + (y as f32 - ay) / scale).floor());
-            if sx >= 0.0 && sy >= 0.0 && (sx as usize) < W && (sy as usize) < H {
-                let (d, s) = ((y * W + x) * 4, (sy as usize * W + sx as usize) * 4);
-                out[d..d + 4].copy_from_slice(&c.0[s..s + 4]);
-            }
+    // Waiting dots while nothing gets through.
+    if mood == Mood::NoNet {
+        for d in 0..3 {
+            let lift = if t / 300 % 3 == d as u64 { 3 } else { 0 };
+            c.rect(bx + BODY_W - 40 + d * 10, by + 15 - lift, 5, 5, accent);
         }
     }
-    out
+    c.px
 }
 
 #[cfg(test)]
@@ -240,11 +227,10 @@ mod tests {
     const ALL: [Mood; 4] = [Mood::Off, Mood::Retry, Mood::NoNet, Mood::Secured];
 
     #[test]
-    fn every_saying_has_glyphs_and_fits() {
+    fn every_saying_fits() {
         for saying in ALL.into_iter().flat_map(|m| sayings(m)) {
             assert!(saying.len() <= 4, "{saying:?}");
             for line in *saying {
-                assert!(line.chars().all(|c| glyph(c).is_some()), "{line}");
                 assert!(line.len() <= 18, "{line}");
             }
         }
@@ -262,19 +248,19 @@ mod tests {
 
     #[test]
     fn the_update_news_fits_and_looks_cheerful() {
-        assert!(UPDATE_WORDS.len() <= 4 && UPDATE_WORDS.iter().all(|l| l.len() <= 18 && l.chars().all(|c| glyph(c).is_some())));
-        assert_eq!(render(Mood::Off, true, 0, 5000, 290, false), render(Mood::Secured, true, 0, 5000, 290, false));
+        assert!(UPDATE_WORDS.len() <= 4 && UPDATE_WORDS.iter().all(|l| l.len() <= 18));
+        assert_eq!(render(Mood::Off, true, 0, 5000, 290, false, 1), render(Mood::Secured, true, 0, 5000, 290, false, 1));
     }
 
     /// `BUBBLE_OUT=dir cargo test` saves a picture of each bubble.
     #[test]
     fn renders() {
         for mood in ALL {
-            let data = render(mood, false, 0, 5000, 290, false);
-            assert_eq!(data.len(), W * H * 4);
+            let data = render(mood, false, 0, 5000, 290, false, 2);
+            assert_eq!(data.len(), W * H * 16);
             if let Ok(dir) = std::env::var("BUBBLE_OUT") {
                 let file = std::fs::File::create(format!("{dir}/{mood:?}.png")).unwrap();
-                let mut e = png::Encoder::new(file, W as u32, H as u32);
+                let mut e = png::Encoder::new(file, 2 * W as u32, 2 * H as u32);
                 e.set_color(png::ColorType::Rgba);
                 e.write_header().unwrap().write_image_data(&data).unwrap();
             }

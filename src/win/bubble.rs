@@ -169,7 +169,7 @@ unsafe fn draw(hwnd: HWND, mood: Mood, news: bool, saying: usize, t: u64, owner:
     let below = icon.top < (work.top + work.bottom) / 2;
     let x = (centre - w / 2).clamp(work.left, (work.right - w).max(work.left));
     let y = if below { icon.bottom.max(work.top) } else { icon.top.min(work.bottom) - h };
-    let art = render(mood, news, saying, t, (centre - x) / scale, below);
+    let art = render(mood, news, saying, t, (centre - x) / scale, below, scale as usize);
 
     let mut bi: BITMAPINFO = std::mem::zeroed();
     bi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -184,7 +184,7 @@ unsafe fn draw(hwnd: HWND, mood: Mood, news: bool, saying: usize, t: u64, owner:
     if !bitmap.is_null() {
         let out = std::slice::from_raw_parts_mut(bits.cast::<u8>(), (w * h * 4) as usize);
         for (i, px) in out.chunks_exact_mut(4).enumerate() {
-            let s = ((i as i32 / w / scale) as usize * W + (i as i32 % w / scale) as usize) * 4;
+            let s = i * 4;
             // Premultiplied BGRA; alpha is only ever 0 or 255.
             px.copy_from_slice(&if art[s + 3] == 0 { [0; 4] } else { [art[s + 2], art[s + 1], art[s], 255] });
         }
