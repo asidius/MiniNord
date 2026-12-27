@@ -177,6 +177,7 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 | Windows asks for permission when you open it | It needs admin for the firewall, so it asks once when it starts. Opening it again while it runs doesn't ask |
 | Something went wrong | **Squad > Copy report**, then paste it wherever you're asking for help. No keys, tokens or your own IP in it |
 | Script or keybinding (Linux) | `mininord --connect`, `mininord --disconnect` |
+| Hide the Windows taskbar, or open a launcher with the Windows key | Settings: **Hide Windows taskbar**, **Windows key opens launcher** (sends Alt+Space). Windows only, while MiniNord runs |
 
 <details>
 <summary><b>Security and limits</b></summary>
