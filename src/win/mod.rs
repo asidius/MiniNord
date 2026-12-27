@@ -6,6 +6,9 @@ pub mod bubble;
 mod tray;
 pub mod tunnel;
 mod taskbar;
+mod winkey;
+
+pub use winkey::set_win_launcher;
 
 pub use taskbar::set_taskbar_hidden;
 

@@ -75,6 +75,8 @@ pub struct Settings {
     pub quiet: bool,
     /// Windows: keep the taskbar hidden while MiniNord runs.
     pub hide_taskbar: bool,
+    /// Windows: a tap of the Windows key sends Alt+Space.
+    pub win_launcher: bool,
 }
 
 impl Default for Settings {
@@ -97,6 +99,7 @@ impl Default for Settings {
             recent: Vec::new(),
             quiet: false,
             hide_taskbar: false,
+            win_launcher: false,
         }
     }
 }

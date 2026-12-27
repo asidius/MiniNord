@@ -418,6 +418,7 @@ export component MainWindow inherits Window {
     in property <bool> split-enabled;
     in property <bool> quiet;
     in property <bool> hide-taskbar;
+    in property <bool> win-launcher;
     in property <bool> can-pause;
     in property <string> details;
     in property <string> report;
@@ -908,6 +909,7 @@ export component MainWindow inherits Window {
                 Toggle { title: root.linux ? "Start at login" : "Start with Windows"; on: root.auto-start; flipped(v) => { root.set-option("auto-start", v); } }
                 Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 if !root.linux: Toggle { title: "Hide Windows taskbar"; hint: "Comes back when MiniNord quits"; on: root.hide-taskbar; flipped(v) => { root.set-option("hide-taskbar", v); } }
+                if !root.linux: Toggle { title: "Windows key opens launcher"; hint: "Sends Alt+Space instead of opening Start"; on: root.win-launcher; flipped(v) => { root.set-option("win-launcher", v); } }
                 Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 Toggle { title: "Block until connected"; hint: "No internet from start-up until the VPN is up"; on: root.boot-block; flipped(v) => { root.set-option("boot-block", v); } }
                 HorizontalLayout {

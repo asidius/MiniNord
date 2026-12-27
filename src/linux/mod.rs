@@ -10,6 +10,7 @@ pub use desktop::{acquire_single_instance, app_icon, own_title_bar, pick_exe, pi
 
 /// Windows only.
 pub fn set_taskbar_hidden(_: bool) {}
+pub fn set_win_launcher(_: bool) {}
 pub use service::daemon;
 pub use tunnel::{network_up, traffic, unblock, Session};
 
