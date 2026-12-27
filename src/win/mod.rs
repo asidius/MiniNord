@@ -5,6 +5,9 @@ pub mod system;
 pub mod bubble;
 mod tray;
 pub mod tunnel;
+mod taskbar;
+
+pub use taskbar::set_taskbar_hidden;
 
 pub use system::{hand_over, acquire_single_instance, admin_only, drop_key, has_key, store_key, pick_exe, pick_logo, protect, running_apps, set_auto_start, unprotect};
 pub use tray::{Tray, TrayEvent};

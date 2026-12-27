@@ -288,6 +288,7 @@ impl App {
         w.set_allow_lan(s.allow_lan);
         w.set_boot_block(s.boot_block);
         w.set_quiet(s.quiet);
+        w.set_hide_taskbar(s.hide_taskbar);
         w.set_can_pause(self.status != Status::Off);
         self.draw_details();
         w.set_split_enabled(s.split_enabled);
@@ -705,6 +706,10 @@ impl App {
                 config::save_style(style);
                 self.restyle(style);
             }
+            "hide-taskbar" => {
+                platform::set_taskbar_hidden(on);
+                self.change(false, |s| s.hide_taskbar = on)
+            }
             "custom-dns" => self.change(true, |s| s.custom_dns_on = on),
             _ => {}
         }
@@ -905,6 +910,7 @@ impl App {
     /// Windows is going down: disconnect properly before we're killed.
     #[cfg(windows)]
     fn shutdown(&mut self) {
+        platform::set_taskbar_hidden(false);
         let hold = self.settings.kill_switch && self.settings.boot_block;
         let _ = self.engine.send(if hold { Command::Handover } else { Command::Quit });
         if let Some(worker) = self.worker.take() {
@@ -1221,6 +1227,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     let settings = config::load();
     let auto = (settings.auto_connect || reconnect) && platform::has_key();
     update::tidy(settings.auto_start);
+    platform::set_taskbar_hidden(settings.hide_taskbar);
     tray.set_quiet(settings.quiet);
     log::add(&format!("MiniNord {} started", update::show(update::version())));
     let requested = settings.default_target.clone();
@@ -1248,7 +1255,9 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
             a.connect(None);
         }
     });
-    slint::run_event_loop_until_quit()?;
+    let ran = slint::run_event_loop_until_quit();
+    platform::set_taskbar_hidden(false);
+    ran?;
     APP.with(|a| a.borrow_mut().take());
     Ok(())
 }

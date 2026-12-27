@@ -73,6 +73,8 @@ pub struct Settings {
     pub recent: Vec<Server>,
     /// No speech bubbles or notifications from Mini.
     pub quiet: bool,
+    /// Windows: keep the taskbar hidden while MiniNord runs.
+    pub hide_taskbar: bool,
 }
 
 impl Default for Settings {
@@ -94,6 +96,7 @@ impl Default for Settings {
             favourites: Vec::new(),
             recent: Vec::new(),
             quiet: false,
+            hide_taskbar: false,
         }
     }
 }
