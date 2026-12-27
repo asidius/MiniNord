@@ -10,6 +10,8 @@ on:
 # One at a time, so two releases can't pick the same number.
 concurrency:
   group: build-${{ github.ref }}
+  # On test branches a new push cancels the older builds.
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/test/') }}
 jobs:
   # The next release: major.minor from Cargo.toml, patch counted from the tags.
   version:
