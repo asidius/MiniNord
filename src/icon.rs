@@ -31,10 +31,10 @@ impl Mood {
     }
 }
 
-/// Her face, 64 x 64, coverage only. Made by tools/mini_art.py.
+/// The logo, 64 x 64, coverage only. Made by tools/mini_art.py.
 const FACE: &[u8] = include_bytes!("../assets/tray.alpha");
 
-/// Straight-alpha RGBA: her face on a disc in the state's colour.
+/// Straight-alpha RGBA: the logo on a rounded tile in the state's colour.
 pub fn rgba(size: u32, mood: Mood) -> Vec<u8> {
     let colour = mood.colour();
     let n = size as usize;
@@ -47,7 +47,11 @@ pub fn rgba(size: u32, mood: Mood) -> Vec<u8> {
             let sum: usize = (y0..y1).flat_map(|v| (x0..x1).map(move |u| FACE[v * 64 + u] as usize)).sum();
             let ink = (sum / ((x1 - x0) * (y1 - y0))) as u32;
             let (dx, dy) = (x as f32 + 0.5 - n as f32 / 2.0, y as f32 + 0.5 - n as f32 / 2.0);
-            let edge = (n as f32 / 2.0 - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+            // Distance past the straight sides, into a corner.
+            let round = n as f32 * 0.18;
+            let flat = n as f32 / 2.0 - round;
+            let (cx, cy) = ((dx.abs() - flat).max(0.0), (dy.abs() - flat).max(0.0));
+            let edge = (round - (cx * cx + cy * cy).sqrt() + 0.5).clamp(0.0, 1.0);
             let mix = |i: usize| ((colour[i] as u32 * (255 - ink) + INK[i] as u32 * ink) / 255) as u8;
             out.extend_from_slice(&[mix(0), mix(1), mix(2), (edge * 255.0) as u8]);
         }

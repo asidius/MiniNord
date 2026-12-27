@@ -8,7 +8,7 @@ Needs Pillow, numpy and opencv. Run from the repo root: python3 tools/mini_art.p
 from pathlib import Path
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 ART = ASSETS / "art"
@@ -138,16 +138,30 @@ def main():
         small(name, f"side-{name}", 270)
     for name in ["happy", "open", "smile", "smirk", "sparkle", "tears", "teary", "wink"]:
         small(f"{name}-disc", f"face-{name}", 84)
-    # The faces on round badges.
-    drawn = {n: Image.open(ART / f"{n}-disc.png").convert("RGBA") for n in ["smile", "teary", "tears"]}
-    for out, n in [("mascot", "smile"), ("mascot_worried", "teary"), ("mascot_sad", "tears")]:
-        (ASSETS / f"{out}.rgba").write_bytes(disc(drawn[n], 80, (14, 14, 14)).tobytes())
-    # The tray's face: only its lines, the app puts the state colour behind it.
-    (ASSETS / "tray.alpha").write_bytes(drawn["smile"].getchannel("A").resize((64, 64), Image.LANCZOS).tobytes())
-    icon = disc(drawn["smile"], 256, (14, 14, 14), ring=(92, 184, 155))
-    icon.save(ASSETS / "app.ico", sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
-    icon.save(ASSETS / "logo.png", optimize=True)
-    icon.resize((128, 128), Image.LANCZOS).save(ASSETS.parent / "linux" / "mininord.png", optimize=True)
+    icons()
+
+
+def icons():
+    """The app's logo, as drawn: only cropped to the drawing and scaled."""
+    im = Image.open(ASSETS / "source" / "logo.png").convert("RGBA")
+    im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 25 else 0).getbbox())
+    side = max(im.size)
+    mark = Image.new("RGBA", (side, side))
+    mark.paste(im, ((side - im.width) // 2, (side - im.height) // 2))
+    # The window's sidebar and the tray, which colours a disc behind the lines.
+    (ASSETS / "mascot.rgba").write_bytes(mark.resize((80, 80), Image.LANCZOS).tobytes())
+    tray = Image.new("RGBA", (64, 64))
+    tray.paste(mark.resize((60, 60), Image.LANCZOS), (2, 2))
+    (ASSETS / "tray.alpha").write_bytes(tray.getchannel("A").tobytes())
+    # The program icon: the logo on a near-black tile, so it shows on any taskbar.
+    tile = Image.new("RGBA", (1024, 1024))
+    ImageDraw.Draw(tile).rounded_rectangle((0, 0, 1023, 1023), 180, fill=(14, 14, 14, 255))
+    tile.alpha_composite(mark.resize((940, 940), Image.LANCZOS), (42, 42))
+    sizes = [16, 24, 32, 48, 64, 128, 256]
+    frames = [tile.resize((n, n), Image.LANCZOS) for n in sizes]
+    frames[-1].save(ASSETS / "app.ico", sizes=[(n, n) for n in sizes], append_images=frames[:-1])
+    frames[-1].save(ASSETS / "logo.png", optimize=True)
+    tile.resize((128, 128), Image.LANCZOS).save(ASSETS.parent / "linux" / "mininord.png", optimize=True)
 
 
 if __name__ == "__main__":
