@@ -141,10 +141,10 @@ def main():
     # The faces on round badges.
     drawn = {n: Image.open(ART / f"{n}-disc.png").convert("RGBA") for n in ["smile", "teary", "tears"]}
     for out, n in [("mascot", "smile"), ("mascot_worried", "teary"), ("mascot_sad", "tears")]:
-        (ASSETS / f"{out}.rgba").write_bytes(disc(drawn[n], 80, (24, 24, 24)).tobytes())
+        (ASSETS / f"{out}.rgba").write_bytes(disc(drawn[n], 80, (14, 14, 14)).tobytes())
     # The tray's face: only its lines, the app puts the state colour behind it.
     (ASSETS / "tray.alpha").write_bytes(drawn["smile"].getchannel("A").resize((64, 64), Image.LANCZOS).tobytes())
-    icon = disc(drawn["smile"], 256, (24, 24, 24), ring=(92, 184, 155))
+    icon = disc(drawn["smile"], 256, (14, 14, 14), ring=(92, 184, 155))
     icon.save(ASSETS / "app.ico", sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
     icon.save(ASSETS / "logo.png", optimize=True)
     icon.resize((128, 128), Image.LANCZOS).save(ASSETS.parent / "linux" / "mininord.png", optimize=True)
