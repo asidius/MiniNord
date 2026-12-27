@@ -10,8 +10,8 @@ on:
 # One at a time, so two releases can't pick the same number.
 concurrency:
   group: build-${{ github.ref }}
-  # On test branches a new push cancels the older builds.
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/test/') }}
+  # A new push cancels the older build.
+  cancel-in-progress: true
 jobs:
   # The next release: major.minor from Cargo.toml, patch counted from the tags.
   version:
@@ -32,8 +32,9 @@ jobs:
           echo "number=$base.$(( ${last:--1} + 1 ))" >> "$GITHUB_OUTPUT"
   arch-package:
     needs: version
-    # Skipped on test branches while the work is on Windows.
-    if: ${{ !startsWith(github.ref, 'refs/heads/test/') }}
+    # Off while the work is on Windows. To bring it back, remove this line and
+    # add the package to the release job again.
+    if: false
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -97,8 +98,8 @@ jobs:
       - name: Firewall and key folder on real Windows
         run: .\mininord-tests.exe --ignored --test-threads=1
   release:
-    needs: [version, arch-package, windows-exe, windows-test]
-    if: github.ref == 'refs/heads/main'
+    needs: [version, windows-exe, windows-test]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.windows-test.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,10 +107,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: "{arch,MiniNord}"
+          pattern: MiniNord
           merge-multiple: true
       - name: Publish release (the app updates from this)
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.number }}
-        run: gh release create "v$VERSION" MiniNord-Setup.exe MiniNord.exe mininord-x86_64.pkg.tar.zst --target "$GITHUB_SHA" --title "Version $VERSION" --notes "$(git log -1 --pretty=%B)"
+        run: gh release create "v$VERSION" MiniNord-Setup.exe MiniNord.exe --target "$GITHUB_SHA" --title "Version $VERSION" --notes "$(git log -1 --pretty=%B)"
