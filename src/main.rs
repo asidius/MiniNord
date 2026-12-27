@@ -19,8 +19,6 @@ mod nord;
 mod split_proto;
 mod story;
 mod update;
-#[cfg_attr(not(windows), allow(dead_code))]
-mod wintap;
 #[cfg(windows)]
 mod win;
 
@@ -60,7 +58,6 @@ fn main() {
     }
     // Used by the uninstaller.
     if has("--cleanup") {
-        platform::set_taskbar_hidden(false);
         platform::cleanup_leftovers(false);
         let _ = platform::set_auto_start(false);
         return;

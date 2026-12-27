@@ -59,8 +59,6 @@ pub fn drop_key(_: &std::sync::mpsc::Sender<crate::engine::Command>) {
 pub fn acquire_single_instance() -> bool {
     true
 }
-pub fn set_taskbar_hidden(_: bool) {}
-pub fn set_win_launcher(_: bool) {}
 pub fn set_auto_start(_: bool) -> Result<(), String> {
     Ok(())
 }

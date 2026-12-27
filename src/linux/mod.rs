@@ -7,10 +7,6 @@ mod tunnel;
 
 pub use client::{drop_key, has_key, run_engine, store_key};
 pub use desktop::{acquire_single_instance, app_icon, own_title_bar, pick_exe, pick_logo, protect, running_apps, set_auto_start, unprotect, Tray, TrayEvent};
-
-/// Windows only.
-pub fn set_taskbar_hidden(_: bool) {}
-pub fn set_win_launcher(_: bool) {}
 pub use service::daemon;
 pub use tunnel::{network_up, traffic, unblock, Session};
 
