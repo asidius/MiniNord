@@ -1,6 +1,6 @@
 //! The mascot's pixel speech bubble, drawn into a plain RGBA buffer so it can be
 //! checked anywhere. `win::bubble` and `linux::bubble` put it on screen.
-use crate::icon::{self, Mood};
+use crate::icon::Mood;
 
 pub const W: usize = 356;
 pub const H: usize = 132;
@@ -8,30 +8,14 @@ const BODY_W: i32 = 340;
 const BODY_H: i32 = 104;
 const POP_MS: u64 = 240;
 const TYPE_MS: u64 = 28;
+// Her three faces, made by tools/mini_art.py.
 const HAPPY: &[u8] = include_bytes!("../assets/mascot.rgba");
-// Cut from the drawings in assets/faces by tools/faces.py.
 const WORRIED: &[u8] = include_bytes!("../assets/mascot_worried.rgba");
 const SAD: &[u8] = include_bytes!("../assets/mascot_sad.rgba");
-// The other styles' three, cut by tools/style.py.
-const GRUVBOX_FACES: [&[u8]; 3] = [
-    include_bytes!("../assets/gruvbox/mascot.rgba"),
-    include_bytes!("../assets/gruvbox/mascot_worried.rgba"),
-    include_bytes!("../assets/gruvbox/mascot_sad.rgba"),
-];
-const VINYL_FACES: [&[u8]; 3] = [
-    include_bytes!("../assets/vinyl/mascot.rgba"),
-    include_bytes!("../assets/vinyl/mascot_worried.rgba"),
-    include_bytes!("../assets/vinyl/mascot_sad.rgba"),
-];
-
 
 /// The bubble's fill and lettering.
 fn paper() -> ([u8; 3], [u8; 3]) {
-    match icon::style() {
-        icon::VINYL => ([11, 11, 11], [224, 216, 205]),
-        icon::GRUVBOX => ([29, 32, 33], [235, 219, 178]),
-        _ => ([11, 15, 26], [232, 238, 252]),
-    }
+    ([0x2c, 0x2c, 0x2c], [0xe4, 0xe4, 0xe4])
 }
 
 /// What she might say. Each saying is up to four lines of 18 letters.
@@ -176,11 +160,7 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
     let bob = [0, 0, 2, 2][(t / 260 % 4) as usize];
     let shake = if matches!(mood, Mood::Off | Mood::Retry) && t % 3000 > 2600 { [-2, 2][(t / 60 % 2) as usize] } else { 0 };
     let (mx, my) = (bx + 14 + shake, by + 11 + bob);
-    let [happy, worried, sad] = match icon::style() {
-        icon::VINYL => VINYL_FACES,
-        icon::GRUVBOX => GRUVBOX_FACES,
-        _ => [HAPPY, WORRIED, SAD],
-    };
+    let [happy, worried, sad] = [HAPPY, WORRIED, SAD];
     let face = match mood {
         Mood::Off | Mood::Retry => worried,
         Mood::NoNet => sad,

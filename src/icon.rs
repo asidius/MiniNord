@@ -1,33 +1,9 @@
 //! The app's own tray icon, plus recolouring for a logo the user picks.
-use std::sync::atomic::{AtomicU8, Ordering};
-
-/// The look of her, the window, the tray and the bubbles.
-pub const NORD: u8 = 0;
-pub const VINYL: u8 = 1;
-pub const GRUVBOX: u8 = 2;
-static STYLE: AtomicU8 = AtomicU8::new(NORD);
-
-pub fn style() -> u8 {
-    STYLE.load(Ordering::Relaxed)
-}
-
-pub fn set_style(style: u8) {
-    STYLE.store(style, Ordering::Relaxed);
-}
-
-/// Connected, grey and off again, in Vinyl's warmer tones.
-const AMBER: [u8; 3] = [0xd9, 0x9b, 0x52];
-const ASH: [u8; 3] = [0x9a, 0x94, 0x8a];
-const RUST: [u8; 3] = [0xcf, 0x5a, 0x4c];
-
-// And in Gruvbox's.
-const GB_GREEN: [u8; 3] = [0xb8, 0xbb, 0x26];
-const GB_GREY: [u8; 3] = [0x92, 0x83, 0x74];
-const GB_RED: [u8; 3] = [0xfb, 0x49, 0x34];
-
-pub const BLUE: [u8; 3] = [0x46, 0x87, 0xff];
-pub const GREY: [u8; 3] = [0x8b, 0x91, 0x9d];
-pub const RED: [u8; 3] = [0xff, 0x4e, 0x60];
+pub const TEAL: [u8; 3] = [0x5c, 0xb8, 0x9b];
+pub const GREY: [u8; 3] = [0x96, 0x96, 0x96];
+pub const RED: [u8; 3] = [0xe0, 0x6c, 0x6c];
+/// Her lines, on top of the state colour.
+const INK: [u8; 3] = [0x18, 0x18, 0x18];
 
 /// How protected we are, which drives the tray icon and the speech bubble.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -47,83 +23,33 @@ pub enum Mood {
 
 impl Mood {
     pub fn colour(self) -> [u8; 3] {
-        let [off, grey, on] = match style() {
-            VINYL => [RUST, ASH, AMBER],
-            GRUVBOX => [GB_RED, GB_GREY, GB_GREEN],
-            _ => [RED, GREY, BLUE],
-        };
         match self {
-            Mood::Off | Mood::Retry | Mood::Busy => off,
-            Mood::NoNet | Mood::Checking => grey,
-            Mood::Secured => on,
+            Mood::Off | Mood::Retry | Mood::Busy => RED,
+            Mood::NoNet | Mood::Checking => GREY,
+            Mood::Secured => TEAL,
         }
     }
 }
 
-/// The mascot, 16x16. Her blue turns grey when disconnected.
-const SPRITE: [&[u8; 16]; 16] = [
-    b".oo..........oo.",
-    b"onpo........opno",
-    b"onppooooooooppno",
-    b"onnpnnnnnnnnpnno",
-    b"onnnnBnnnnBnnnno",
-    b"onnBBnBBnBBnBnno",
-    b"onBnnnnnnnnnnBno",
-    b"onnnsnnsnnssnnno",
-    b"onnsssssseessnno",
-    b"onnseessseissnno",
-    b"onnbbssmmssbbnno",
-    b"onnsssmppmsssnno",
-    b"onnnossssssonnno",
-    b"onnowonnnnowonno",
-    b"ono.wwonnoww.ono",
-    b".o..wwwnnwww..o.",
-];
+/// Her face, 64 x 64, coverage only. Made by tools/mini_art.py.
+const FACE: &[u8] = include_bytes!("../assets/tray.alpha");
 
-fn colour(c: u8, mood: Mood) -> Option<[u8; 3]> {
-    if b"oBi".contains(&c) {
-        return Some(mood.colour());
-    }
-    if style() == GRUVBOX {
-        // Black hair, cream skin.
-        match c {
-            b'n' => return Some([40, 40, 40]),
-            b's' => return Some([235, 219, 178]),
-            b'e' => return Some([29, 32, 33]),
-            _ => {}
-        }
-    }
-    if style() == VINYL {
-        // Dark brown hair, tan skin, autumn eyes.
-        match c {
-            b'n' => return Some([58, 34, 22]),
-            b's' => return Some([213, 156, 108]),
-            b'e' => return Some([74, 34, 10]),
-            _ => {}
-        }
-    }
-    Some(match c {
-        b'n' => [30, 42, 74],
-        b's' => [235, 242, 254],
-        b'p' => [247, 184, 190],
-        b'e' => [14, 24, 56],
-        b'b' => [255, 170, 180],
-        b'm' => [194, 94, 110],
-        b'w' => [255, 255, 255],
-        _ => return None,
-    })
-}
-
-/// Straight-alpha RGBA, nearest-pixel scaled so the art stays crisp.
+/// Straight-alpha RGBA: her face on a disc in the state's colour.
 pub fn rgba(size: u32, mood: Mood) -> Vec<u8> {
-    let mut out = Vec::with_capacity((size * size * 4) as usize);
-    for y in 0..size {
-        for x in 0..size {
-            let cell = SPRITE[(y * 16 / size) as usize][(x * 16 / size) as usize];
-            match colour(cell, mood) {
-                Some([r, g, b]) => out.extend_from_slice(&[r, g, b, 255]),
-                None => out.extend_from_slice(&[0; 4]),
-            }
+    let colour = mood.colour();
+    let n = size as usize;
+    let mut out = Vec::with_capacity(n * n * 4);
+    for y in 0..n {
+        for x in 0..n {
+            // Averaged over the source pixels this one covers, so no line is skipped.
+            let (x0, y0) = (x * 64 / n, y * 64 / n);
+            let (x1, y1) = (((x + 1) * 64 / n).clamp(x0 + 1, 64), ((y + 1) * 64 / n).clamp(y0 + 1, 64));
+            let sum: usize = (y0..y1).flat_map(|v| (x0..x1).map(move |u| FACE[v * 64 + u] as usize)).sum();
+            let ink = (sum / ((x1 - x0) * (y1 - y0))) as u32;
+            let (dx, dy) = (x as f32 + 0.5 - n as f32 / 2.0, y as f32 + 0.5 - n as f32 / 2.0);
+            let edge = (n as f32 / 2.0 - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
+            let mix = |i: usize| ((colour[i] as u32 * (255 - ink) + INK[i] as u32 * ink) / 255) as u8;
+            out.extend_from_slice(&[mix(0), mix(1), mix(2), (edge * 255.0) as u8]);
         }
     }
     out
@@ -177,7 +103,7 @@ mod tests {
         e.set_color(png::ColorType::Rgba);
         e.write_header().unwrap().write_image_data(&[255; 32]).unwrap();
         let out = super::from_png(&file, 4, super::Mood::Secured).unwrap();
-        assert_eq!(&out[0..4], &[0x46, 0x87, 0xff, 0]); // padded row
-        assert_eq!(&out[16..20], &[0x46, 0x87, 0xff, 255]);
+        assert_eq!(&out[0..4], &[0x5c, 0xb8, 0x9b, 0]); // padded row
+        assert_eq!(&out[16..20], &[0x5c, 0xb8, 0x9b, 255]);
     }
 }

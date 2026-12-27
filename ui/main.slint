@@ -1,63 +1,40 @@
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Pixels } from "pixels.slint";
 import "../assets/fonts/JetBrainsMono-Regular.ttf";
 import "../assets/fonts/JetBrainsMono-Bold.ttf";
+import "../assets/fonts/PlayfairDisplay-Black.ttf";
+import "../assets/fonts/MiniKana.otf";
 
 export struct Row { title: string, detail: string, kind: int, id: int, default: bool, tag: string, load: int, can-fav: bool, fav: bool }
 
-// Near-black surfaces; the Nord blue is left as it is. The Vinyl style swaps
-// it all for black and aged cream.
+// Charcoal and teal, one look.
 export global C {
-    in property <int> style; // 0 Nord, 1 Vinyl, 2 Gruvbox
-    out property <bool> worn: style != 0; // drawn on worn records
-    out property <color> bg: style == 2 ? #161819 : style == 1 ? #060606 : #05070b;
-    out property <color> panel: style == 2 ? #1d2021c4 : style == 1 ? #121211b8 : #090c13;
-    out property <color> raised: style == 2 ? #282828 : style == 1 ? #121211 : #0e1320;
-    out property <color> line: style == 2 ? #3c3836 : style == 1 ? #2c2a26 : #182135;
-    out property <color> text: style == 2 ? #ebdbb2 : style == 1 ? #e0d8cd : #c8d3ee;
-    out property <color> dim: style == 2 ? #a89984 : style == 1 ? #9a948a : #6b7899;
-    out property <color> blue: style == 2 ? #ebdbb2 : style == 1 ? #d3cabf : #4687ff;
-    out property <color> tint: style == 2 ? #3c3836 : style == 1 ? #23221f : #0d1a33;
-    out property <color> warn: style == 2 ? #d79921 : style == 1 ? #d0ab70 : #e0a84a;
-    out property <color> soft: style == 2 ? #fbf1c7 : style == 1 ? #e4ddd2 : #8fb6ff;
-    out property <color> edge: style == 2 ? #504945 : style == 1 ? #3a3732 : #24345c;
-    out property <color> edge-on: style == 2 ? #7c6f64 : style == 1 ? #625a4d : #2b3a5c;
-    out property <color> off: style == 2 ? #fb4934 : style == 1 ? #cf6a5f : #ff5564;
-    out property <color> off-tag: style == 2 ? #fb7563 : style == 1 ? #e0877d : #ff7a86;
-    out property <color> off-bg: style == 2 ? #2a1c1b : style == 1 ? #170d0b : #1a0b12;
-    out property <color> idle: style == 2 ? #928374 : style == 1 ? #9a948a : #8b93a7;
-    out property <color> idle-tag: style == 2 ? #d5c4a1 : style == 1 ? #cbc1b7 : #c4cad8;
-    out property <color> idle-bg: style == 2 ? #262727 : style == 1 ? #151514 : #141821;
-    out property <color> on-bg: style == 2 ? #2b2a1d : style == 1 ? #1a1612 : #0a1734;
-    out property <color> dot: style == 2 ? #2e3030 : style == 1 ? #191917 : #0f1b35;
-    out property <color> shine: style == 2 ? #fbf1c7 : style == 1 ? #f2ece2 : #c4d9ff;
-    out property <color> shade: style == 2 ? #7c6f64 : style == 1 ? #625a4d : #24488f;
-    out property <length> radius: worn ? 6px : 0px;
-    out property <color> main: style == 2 ? #3c3836 : style == 1 ? #2c2a26 : blue;
-    out property <color> main-hover: style == 2 ? #504945 : style == 1 ? #3a3732 : blue.brighter(12%);
-    out property <color> main-line: worn ? edge-on : blue;
-    out property <color> main-text: worn ? text : bg;
+    out property <color> bg: #232323;
+    out property <color> side: #1b1b1b;
+    out property <color> panel: #2c2c2c;
+    out property <color> raised: #383838;
+    out property <color> line: #ffffff1c;
+    out property <color> text: #e4e4e4;
+    out property <color> dim: #969696;
+    out property <color> blue: #5cb89b; // the accent
+    out property <color> tint: #2b3a35;
+    out property <color> ink: #181818;
+    out property <color> warn: #e0b866;
+    out property <color> off: #e06c6c;
+    out property <length> radius: 2px;
 }
 
-component Label inherits Text {
-    color: C.text;
-    font-size: 12px;
-    overflow: elide;
-    vertical-alignment: center;
-}
+component Label inherits Text { color: C.text; font-size: 12px; overflow: elide; vertical-alignment: center; }
+component Display inherits Text { color: C.text; font-family: "Playfair Display"; font-weight: 900; }
 
-// HUD corner ticks around a panel.
-component Brackets inherits Rectangle {
-    in property <color> tone: C.blue;
-    if !C.worn: Rectangle {
-    Rectangle { x: 0; y: 0; width: 12px; height: 2px; background: root.tone; }
-    Rectangle { x: 0; y: 0; width: 2px; height: 12px; background: root.tone; }
-    Rectangle { x: parent.width - 12px; y: 0; width: 12px; height: 2px; background: root.tone; }
-    Rectangle { x: parent.width - 2px; y: 0; width: 2px; height: 12px; background: root.tone; }
-    Rectangle { x: 0; y: parent.height - 2px; width: 12px; height: 2px; background: root.tone; }
-    Rectangle { x: 0; y: parent.height - 12px; width: 2px; height: 12px; background: root.tone; }
-    Rectangle { x: parent.width - 12px; y: parent.height - 2px; width: 12px; height: 2px; background: root.tone; }
-    Rectangle { x: parent.width - 2px; y: parent.height - 12px; width: 2px; height: 12px; background: root.tone; }
+component Kana inherits VerticalLayout {
+    alignment: start;
+    for c in ["ミ", "ニ", "ノ", "|", "ド"]: Text {
+        text: c;
+        color: C.dim;
+        font-family: "Noto Serif CJK JP";
+        font-size: 12px;
+        horizontal-alignment: center;
+        height: 15px;
     }
 }
 
@@ -65,24 +42,28 @@ component Button inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
     callback clicked;
-    height: 34px;
+    height: 32px;
     min-width: label.preferred-width + 24px;
-    border-width: 1px;
     border-radius: C.radius;
-    border-color: primary ? (C.worn && ta.has-hover ? C.blue : C.main-line) : ta.has-hover ? C.blue : C.line;
-    background: primary ? (ta.has-hover ? C.main-hover : C.main) : (ta.has-hover ? C.tint : C.panel);
-    label := Label {
-        text: root.text;
-        color: root.primary ? C.main-text : C.text;
-        font-weight: 700;
-        horizontal-alignment: center;
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
+    border-width: primary ? 0px : 1px;
+    border-color: C.line;
+    background: primary ? (ta.has-hover ? C.blue.brighter(10%) : C.blue) : (ta.has-hover ? C.raised : C.panel);
+    label := Label { text: root.text; color: root.primary ? C.ink : C.text; font-weight: 700; horizontal-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
+// A row you can press, with an arrow.
+component Action inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked;
+    height: 38px;
+    background: primary ? (ta.has-hover ? C.blue.brighter(10%) : C.blue) : ta.has-hover ? C.text : C.bg.with-alpha(0.9);
+    Rectangle { y: parent.height - 1px; height: 1px; background: C.line; }
+    Label { x: 10px; width: parent.width - 40px; text: root.text; font-weight: root.primary ? 700 : 400; color: root.primary || ta.has-hover ? C.ink : C.text; }
+    Label { x: parent.width - 26px; width: 18px; text: "→"; color: root.primary || ta.has-hover ? C.ink : C.blue; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
 component Input inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
@@ -128,7 +109,7 @@ component Switch inherits Rectangle {
         y: 3px;
         width: 28px;
         height: 18px;
-        border-radius: C.worn ? 3px : 0px;
+        border-radius: C.radius;
         background: root.on ? C.blue : C.line;
         animate x { duration: 100ms; }
         Label { text: root.on ? "ON" : "OFF"; horizontal-alignment: center; font-size: 9px; font-weight: 700; color: root.on ? C.bg : C.text; }
@@ -186,175 +167,72 @@ export global Mini {
     callback next;
 }
 
-// One 220x170 face layer, placed for the pose it sits on.
-component Part inherits Image {
-    in property <length> unit;
-    in property <length> ax;
-    in property <length> ay;
-    in property <float> grow;
-    in property <int> dx;
-    in property <int> dy;
-    x: ax + unit * grow * (-109.5 + dx);
-    y: ay + unit * grow * (-78 + dy);
-    width: unit * grow * 220;
-    height: unit * grow * 170;
-}
 
-// The story art with her expression drawn over it.
-component Character inherits Rectangle {
-    in property <int> pose; // 0 secured, 1 worried, 2 sad, 3 transforming
-    height: self.width;
-    property <length> unit: self.width / 420;
-    // Where the point between her eyes is, and her size, per pose.
-    // The other styles' connecting pose is its own drawing (TRANSFORM in tools/style.py).
-    property <bool> own-drawing: C.worn && pose == 3;
-    property <bool> gruv: C.style == 2;
-    property <length> ax: unit * (own-drawing ? (gruv ? 208.7 : 208.2) : pose == 0 || pose == 3 ? 209.9 : 209.8);
-    property <length> ay: unit * (own-drawing ? (gruv ? 177.4 : 177.2) : pose == 1 ? 194 : pose == 2 ? 195 : 201);
-    property <float> grow: own-drawing ? (gruv ? 1.13 : 1.06) : pose == 0 || pose == 3 ? 1.2 : 1.22;
-    property <bool> own-colours: pose == 0 || pose == 3;
+// Her full-body poses and busts, with where her eyes are in each picture.
+component Stage inherits Rectangle {
+    in property <int> mood;
+    // 0 stand, 1 transform, 2 peace, 3 jump, 4 doze-reader, 5 plumber, 6 laugh
+    property <int> pose: mood == 3 && Mini.asleep ? 6 : mood;
+    property <image> art: pose == 0 ? @image-url("../assets/art/stand.png") : pose == 1 ? @image-url("../assets/art/transform.png")
+        : pose == 2 ? @image-url("../assets/art/peace.png") : pose == 3 ? @image-url("../assets/art/jump.png")
+        : pose == 4 ? @image-url("../assets/art/doze-reader.png") : pose == 5 ? @image-url("../assets/art/plumber.png")
+        : @image-url("../assets/art/laugh.png");
+    property <float> ex: pose == 0 ? 110 : pose == 1 ? 197 : pose == 2 ? 297 : pose == 3 ? 315 : pose == 4 ? 170 : pose == 5 ? 199 : 628;
+    property <float> ey: pose == 0 ? 116 : pose == 1 ? 196 : pose == 2 ? 121 : pose == 3 ? 121 : pose == 4 ? 183 : pose == 5 ? 189 : 157;
+    property <float> apart: pose == 0 ? 50 : pose == 1 ? 93 : pose == 2 ? 47 : pose == 3 ? 54 : pose == 4 ? 92 : pose == 5 ? 107 : 69;
+    property <bool> bust: pose == 1 || pose == 4 || pose == 5;
+    property <float> scale: min(self.width / 1px / art.width, self.height / 1px / art.height);
+    property <length> w: art.width * scale * 1px;
+    property <length> h: art.height * scale * 1px;
 
     Image {
-        width: 100%;
-        height: 100%;
-        source: root.pose == 0 ? (C.style == 2 ? @image-url("../assets/gruvbox/story/secured.png") : C.style == 1 ? @image-url("../assets/vinyl/story/secured.png") : @image-url("../assets/story/secured.png"))
-            : root.pose == 1 ? (C.style == 2 ? @image-url("../assets/gruvbox/story/worried.png") : C.style == 1 ? @image-url("../assets/vinyl/story/worried.png") : @image-url("../assets/story/worried.png"))
-            : root.pose == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/story/sad.png") : C.style == 1 ? @image-url("../assets/vinyl/story/sad.png") : @image-url("../assets/story/sad.png"))
-            : (C.style == 2 ? @image-url("../assets/gruvbox/story/transform.png") : C.style == 1 ? @image-url("../assets/vinyl/story/transform.png") : @image-url("../assets/story/transform.png"));
+        x: (parent.width - root.w) / 2;
+        // Breathing: two pixels. Busts sit on the floor.
+        y: (root.bust ? parent.height - root.h : (parent.height - root.h) / 2) + (Mini.bob ? 2px : 0px);
+        width: root.w;
+        height: root.h;
+        source: root.art;
     }
-    if Mini.eyes != 0: Image {
-        x: root.unit * 100;
-        y: root.unit * 130;
-        width: root.unit * 220;
-        height: root.unit * 160;
-        source: root.pose == 0 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_secured.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_secured.png") : @image-url("../assets/mini/patch_eyes_secured.png")) : root.pose == 1 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_worried.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_worried.png") : @image-url("../assets/mini/patch_eyes_worried.png")) : root.pose == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_sad.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_sad.png") : @image-url("../assets/mini/patch_eyes_sad.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_eyes_transform.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_eyes_transform.png") : @image-url("../assets/mini/patch_eyes_transform.png"));
-    }
-    if Mini.mouth != 0: Image {
-        x: root.unit * 100;
-        y: root.unit * 130;
-        width: root.unit * 220;
-        height: root.unit * 160;
-        source: root.pose == 0 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_secured.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_secured.png") : @image-url("../assets/mini/patch_mouth_secured.png")) : root.pose == 1 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_worried.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_worried.png") : @image-url("../assets/mini/patch_mouth_worried.png")) : root.pose == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_sad.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_sad.png") : @image-url("../assets/mini/patch_mouth_sad.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/patch_mouth_transform.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/patch_mouth_transform.png") : @image-url("../assets/mini/patch_mouth_transform.png"));
-    }
-    if Mini.blush: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/fx_blush.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/fx_blush.png") : @image-url("../assets/mini/fx_blush.png")); }
-    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_white.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_white.png") : @image-url("../assets/mini/eyes_white.png")); }
-    if Mini.eyes == 1: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; dx: Mini.look-x; dy: Mini.look-y; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_iris.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_iris.png") : @image-url("../assets/mini/eyes_iris.png")); }
-    if Mini.eyes > 1: Part {
-        unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
-        source: Mini.eyes == 2 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_half.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_half.png") : @image-url("../assets/mini/eyes_half.png")) : Mini.eyes == 3 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_closed.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_closed.png") : @image-url("../assets/mini/eyes_closed.png")) : Mini.eyes == 4 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_happy.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_happy.png") : @image-url("../assets/mini/eyes_happy.png")) : Mini.eyes == 5 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_squeeze.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_squeeze.png") : @image-url("../assets/mini/eyes_squeeze.png")) : Mini.eyes == 6 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_teary.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_teary.png") : @image-url("../assets/mini/eyes_teary.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/eyes_wink.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/eyes_wink.png") : @image-url("../assets/mini/eyes_wink.png"));
-    }
-    if Mini.mouth != 0: Part {
-        unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow;
-        source: Mini.mouth == 1 ? (root.own-colours ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_art_small.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_art_small.png") : @image-url("../assets/mini/mouth_art_small.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_small.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_small.png") : @image-url("../assets/mini/mouth_small.png")))
-            : Mini.mouth == 2 ? (root.own-colours ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_art_smile.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_art_smile.png") : @image-url("../assets/mini/mouth_art_smile.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_smile.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_smile.png") : @image-url("../assets/mini/mouth_smile.png")))
-            : Mini.mouth == 3 ? (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_pout.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_pout.png") : @image-url("../assets/mini/mouth_pout.png"))
-            : (C.style == 2 ? @image-url("../assets/gruvbox/mini/mouth_wavy.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/mouth_wavy.png") : @image-url("../assets/mini/mouth_wavy.png"));
-    }
-    if Mini.sweat: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/fx_sweat.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/fx_sweat.png") : @image-url("../assets/mini/fx_sweat.png")); }
-    if Mini.sparkles: Part { unit: root.unit; ax: root.ax; ay: root.ay; grow: root.grow; source: (C.style == 2 ? @image-url("../assets/gruvbox/mini/fx_sparkles.png") : C.style == 1 ? @image-url("../assets/vinyl/mini/fx_sparkles.png") : @image-url("../assets/mini/fx_sparkles.png")); }
-}
-
-// The scene Mini stands in.
-component Stage inherits Rectangle {
-    in property <int> pose;
-    in property <color> tone: C.blue;
-    in property <color> tag-tone: C.blue;
-    in property <string> tag;
-    in property <bool> has-button;
-    border-width: 1px;
-    border-radius: C.radius;
-    border-color: root.tone;
-    clip: true;
-    for p in (C.worn ? [] : Pixels.scatter): Rectangle {
-        x: p.x * 1px;
-        y: Math.mod(p.y, 300) * 1px;
-        width: 5px;
-        height: 5px;
-        background: C.soft.with-alpha(0.12);
-    }
-    if C.worn: Image {
-        width: min(330px, parent.height);
-        height: self.width;
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        source: C.style == 2 ? @image-url("../assets/gruvbox/record.png") : @image-url("../assets/vinyl/record.png");
-    }
-    art := Character {
-        width: min(280px, parent.height - 16px);
-        x: (parent.width - self.width) / 2;
-        // Breathing: she settles by two pixels, never lifting off the floor.
-        y: parent.height - self.height - 1px + (Mini.bob ? 2px : 0px);
-        pose: root.pose;
-    }
-    if Mini.asleep: Label {
-        x: art.x + art.width * 0.76;
-        y: art.y + art.height * (Mini.bob ? 0.14 : 0.18);
-        text: "z Z";
-        color: C.blue;
-        font-size: 18px;
-        font-weight: 700;
-    }
-    Brackets { tone: root.tone; }
-    if root.tag != "": Rectangle {
-        x: 10px;
-        y: 10px;
-        width: min(tag-label.preferred-width + 16px, parent.width - (root.has-button ? 166px : 20px));
-        height: 20px;
-        background: C.bg;
-        tag-label := Label { x: 8px; width: parent.width - 16px; text: root.tag; color: root.tag-tone; font-size: 10px; font-weight: 700; }
-    }
+    if Mini.asleep: Label { x: parent.width - 60px; y: Mini.bob ? 40px : 48px; text: "z Z"; color: C.blue; font-size: 18px; font-weight: 700; }
     ta := TouchArea {
-        // Pointer positions in the art's own 420 px.
-        property <float> px: (self.mouse-x - art.x) / (art.width / 420);
-        property <float> py: (self.mouse-y - art.y) / (art.width / 420);
-        changed mouse-x => { if (self.has-hover) { Mini.hovered(root.pose, self.px, self.py); } }
-        changed mouse-y => { if (self.has-hover) { Mini.hovered(root.pose, self.px, self.py); } }
+        // The pointer as if on a face 95 px between the eyes, which the touch zones are drawn for.
+        property <float> ax: (self.mouse-x - (root.width - root.w) / 2) / 1px / root.scale;
+        property <float> ay: (self.mouse-y - (root.bust ? root.height - root.h : (root.height - root.h) / 2)) / 1px / root.scale;
+        property <float> px: 209.9 + (self.ax - root.ex) * 95 / root.apart;
+        property <float> py: 201 + (self.ay - root.ey) * 95 / root.apart;
+        changed mouse-x => { if (self.has-hover) { Mini.hovered(0, self.px, self.py); } }
+        changed mouse-y => { if (self.has-hover) { Mini.hovered(0, self.px, self.py); } }
         changed has-hover => { if (!self.has-hover) { Mini.left(); } }
         mouse-cursor: MouseCursor.pointer;
-        clicked => { Mini.clicked(root.pose, self.px, self.py); }
+        clicked => { Mini.clicked(0, self.px, self.py); }
     }
 }
 
-// Visual novel text box.
-component Dialogue inherits Rectangle {
+// What she says, with her face beside it.
+component Speech inherits Rectangle {
+    in property <int> mood;
     in property <string> line;
     in property <string> note;
-    height: 92px;
-    background: C.raised;
-    border-width: 1px;
+    property <image> face: Mini.sparkles ? @image-url("../assets/art/face-sparkle.png")
+        : Mini.eyes == 4 || Mini.eyes == 3 ? @image-url("../assets/art/face-happy.png")
+        : Mini.eyes == 7 ? @image-url("../assets/art/face-wink.png")
+        : Mini.eyes == 6 ? @image-url("../assets/art/face-tears.png")
+        : Mini.eyes == 5 ? @image-url("../assets/art/face-teary.png")
+        : Mini.eyes == 2 ? @image-url("../assets/art/face-smirk.png")
+        : Mini.eyes == 1 ? @image-url("../assets/art/face-open.png")
+        : root.mood == 0 || root.mood == 5 ? @image-url("../assets/art/face-teary.png")
+        : root.mood == 4 ? @image-url("../assets/art/face-tears.png")
+        : @image-url("../assets/art/face-smile.png");
+    height: note == "" ? 100px : 132px;
+    background: C.panel;
     border-radius: C.radius;
-    border-color: C.edge;
     TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Mini.next(); } }
-    Brackets { }
-    if C.worn: Image {
-        width: 100%;
-        height: 100%;
-        source: C.style == 2 ? @image-url("../assets/gruvbox/card.png", nine-slice(9)) : @image-url("../assets/vinyl/card.png", nine-slice(9));
-    }
-    Rectangle {
-        x: 12px;
-        y: -9px;
-        width: 52px;
-        height: 19px;
-        background: C.main;
-        border-width: C.worn ? 1px : 0px;
-        border-color: C.main-line;
-        border-radius: C.worn ? 3px : 0px;
-        Label { text: "MINI"; horizontal-alignment: center; color: C.main-text; font-size: 11px; font-weight: 700; }
-    }
-    VerticalLayout {
-        x: 14px;
-        y: 17px;
-        width: parent.width - 28px;
-        height: parent.height - 24px;
-        alignment: start;
-        spacing: 3px;
-        Text { text: root.line; color: C.text; font-size: 12px; wrap: word-wrap; }
-        if root.note != "": Text { text: root.note; color: C.warn; font-size: 10px; wrap: word-wrap; height: 28px; overflow: elide; }
-    }
+    Image { x: 10px; y: 8px; width: 40px; height: 40px; image-fit: contain; source: root.face; }
+    Label { x: 58px; y: 20px; text: "MINI"; color: C.blue; font-weight: 700; }
+    Text { x: 8px; y: 52px; width: parent.width - 8px; height: 46px; text: root.line; color: C.text; font-size: 11px; wrap: word-wrap; }
+    if root.note != "": Text { x: 12px; y: 100px; width: parent.width - 20px; height: 28px; text: root.note; color: C.warn; font-size: 10px; wrap: word-wrap; overflow: elide; }
 }
 
-// One squad member standing for one setting.
 component Member inherits Rectangle {
     in property <image> art;
     in property <string> name;
@@ -366,37 +244,24 @@ component Member inherits Rectangle {
     background: body.has-hover ? C.raised : C.panel;
     border-width: 1px;
     border-radius: C.radius;
-    border-color: root.on ? C.edge-on : C.line;
-    body := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.opened(); }
-    }
-    Rectangle {
-        x: 5px;
-        y: 5px;
-        width: 56px;
-        height: 56px;
-        background: C.tint;
-        Image { width: 100%; height: 100%; source: root.art; opacity: root.on ? 1 : 0.6; }
-    }
+    border-color: root.on ? C.blue.with-alpha(0.6) : C.line;
+    body := TouchArea { mouse-cursor: pointer; clicked => { root.opened(); } }
+    Image { x: 6px; y: 4px; width: 56px; height: 60px; image-fit: contain; source: root.art; opacity: root.on ? 1 : 0.6; }
     Label { x: 72px; y: 15px; width: parent.width - 156px; height: 16px; text: root.name; font-weight: 700; color: root.on ? C.text : C.dim; }
     Label { x: 72px; y: 36px; width: parent.width - 156px; height: 14px; text: root.job; color: C.dim; font-size: 10px; }
     Switch {
         x: parent.width - 76px;
         y: (parent.height - self.height) / 2;
         on: root.on;
-        TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.flipped(!root.on); }
-        }
+        TouchArea { mouse-cursor: pointer; clicked => { root.flipped(!root.on); } }
     }
 }
 
 export component MainWindow inherits Window {
-    icon: C.style == 2 ? @image-url("../assets/gruvbox/icon.png") : C.style == 1 ? @image-url("../assets/vinyl/icon.png") : @image-url("../linux/mininord.png");
+    icon: @image-url("../linux/mininord.png");
     title: "MiniNord";
-    width: 420px;
-    height: 640px;
+    width: 900px;
+    height: 620px;
     no-frame: true;
     background: C.bg;
     default-font-family: "JetBrains Mono";
@@ -442,7 +307,7 @@ export component MainWindow inherits Window {
     in-out property <int> tab; // 0 story, 1 servers, 2 squad
     property <bool> picking;
     property <bool> split-view;
-    property <color> tone: mood == 0 ? C.off : mood == 4 ? C.idle : mood == 5 ? C.warn : C.blue;
+    property <color> tone: mood == 0 ? C.off : mood == 4 ? C.dim : mood == 5 ? C.warn : C.blue;
 
     callback toggle();
     callback login(string);
@@ -469,225 +334,138 @@ export component MainWindow inherits Window {
     callback minimize();
     callback close-window();
 
-    if C.worn: Image {
-        width: 100%;
-        height: 100%;
-        source: C.style == 2 ? @image-url("../assets/gruvbox/sleeve.png") : @image-url("../assets/vinyl/sleeve.png");
+
+    // Behind everything on the home and sign-in screens.
+    if root.tab == 0 || !root.logged-in: Rectangle {
+        x: 200px; y: 0; width: 700px; height: parent.height; clip: true;
+        Display { x: -6px; y: -34px; text: "NORD"; font-size: 210px; color: C.text.with-alpha(0.06); }
+        Text { x: parent.width - 330px; y: parent.height - 320px; text: "猫"; font-family: "Noto Serif CJK JP"; font-size: 280px; color: C.text.with-alpha(0.05); }
     }
-    for p in (C.worn ? [] : Pixels.scatter): Rectangle {
-        x: p.x * 1px;
-        y: p.y * 1px;
-        width: 6px;
-        height: 6px;
-        background: C.dot;
+    // Drag the window by its top edge.
+    TouchArea {
+        x: 0; y: 0; width: parent.width; height: 44px;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.drag-window(); }
+        }
     }
 
-    // Own title bar: the wordmark doubles as the drag handle.
+    // Sidebar
     Rectangle {
-        x: 0;
-        y: 0;
-        width: parent.width;
-        height: 48px;
-        background: C.panel;
-        Rectangle { y: parent.height - 1px; height: 1px; width: parent.width; background: C.line; }
-        Rectangle { y: parent.height - 1px; height: 1px; x: C.worn ? 54px : 50px; width: 188px; background: C.blue; }
+        x: 0; y: 0; width: 200px; height: parent.height;
+        background: C.side;
         TouchArea {
+            height: 70px; y: 0;
             pointer-event(e) => {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { root.drag-window(); }
             }
         }
-        Image {
-            x: C.worn ? 13px : 6px;
-            y: C.worn ? 7px : 4px;
-            width: C.worn ? 36px : 40px;
-            height: self.width;
-            source: root.mascot;
-        }
-        Rectangle {
-            x: C.worn ? 54px : 50px;
-            y: 13px;
-            width: 188px;
-            height: 21px;
-            for p in Pixels.word: Rectangle {
-                x: p.x * 4px;
-                y: p.y * 3px;
-                width: 4px;
-                height: 3px;
-                background: p.y < 2 ? C.shine : p.y < 5 ? C.blue : C.shade;
+        Image { x: 14px; y: 18px; width: 34px; height: 34px; source: root.mascot; }
+        Display { x: 58px; y: 17px; text: "Mini"; font-size: 30px; }
+        Rectangle { x: parent.width - 24px; y: 31px; width: 10px; height: 10px; border-radius: 5px; background: root.logged-in ? root.tone : C.dim; }
+        Rectangle { x: 14px; y: 66px; width: parent.width - 28px; height: 1px; background: C.line; }
+        if root.logged-in: VerticalLayout {
+            x: 12px; y: 80px; width: parent.width - 24px; height: self.preferred-height; spacing: 4px;
+            for name[i] in ["Home", "Servers", "Squad"]: Rectangle {
+                height: 36px;
+                border-radius: C.radius;
+                background: root.tab == i ? C.tint : nav.has-hover ? C.panel : transparent;
+                Label { x: 12px; text: name; font-size: 13px; color: root.tab == i ? C.blue : C.text; font-weight: root.tab == i ? 700 : 400; }
+                nav := TouchArea { mouse-cursor: pointer; clicked => { root.tab = i; root.picking = false; root.split-view = false; } }
             }
         }
-        // Minimise
-        Rectangle {
-            x: parent.width - 76px;
-            y: (parent.height - self.height) / 2;
-            width: 30px;
-            height: 30px;
-            border-width: 1px;
-            border-radius: C.radius;
-            border-color: min-ta.has-hover ? C.blue : C.line;
-            background: min-ta.has-hover ? C.tint : transparent;
-            Rectangle { x: 9px; y: 14px; width: 12px; height: 2px; background: min-ta.has-hover ? C.blue : C.dim; }
-            min-ta := TouchArea { mouse-cursor: pointer; clicked => { root.minimize(); } }
+        if root.logged-in && root.tab != 0: Image {
+            x: 10px; y: parent.height - 232px; width: parent.width - 20px; height: 180px; image-fit: contain;
+            source: root.tab == 1 ? @image-url("../assets/art/side-reader.png") : root.split-view ? @image-url("../assets/art/side-twins.png")
+                : root.kill-switch ? @image-url("../assets/art/side-guard.png") : @image-url("../assets/art/side-plumber.png");
         }
-        // Close to tray
-        Rectangle {
-            x: parent.width - 40px;
-            y: (parent.height - self.height) / 2;
-            width: 30px;
-            height: 30px;
-            border-width: 1px;
-            border-radius: C.radius;
-            border-color: close-ta.has-hover ? C.off : C.line;
-            background: close-ta.has-hover ? C.off-bg : transparent;
-            for i in 6: Rectangle {
-                x: 9px + i * 2px;
-                y: 9px + i * 2px;
-                width: 2px;
-                height: 2px;
-                background: close-ta.has-hover ? C.off : C.dim;
-            }
-            for i in 6: Rectangle {
-                x: 19px - i * 2px;
-                y: 9px + i * 2px;
-                width: 2px;
-                height: 2px;
-                background: close-ta.has-hover ? C.off : C.dim;
-            }
-            close-ta := TouchArea { mouse-cursor: pointer; clicked => { root.close-window(); } }
+        Label { x: 14px; y: parent.height - 34px; width: parent.width - 28px; text: root.version; color: C.dim; font-size: 10px; }
+    }
+
+    // Minimise and close to the tray.
+    for b[i] in ["–", "×"]: Rectangle {
+        x: root.width - 72px + i * 34px; y: 8px; width: 30px; height: 30px; z: 5;
+        border-radius: C.radius;
+        background: win.has-hover ? (i == 1 ? C.off : C.raised) : transparent;
+        Label { text: b; font-size: 18px; horizontal-alignment: center; color: win.has-hover && i == 1 ? C.ink : C.dim; }
+        win := TouchArea { mouse-cursor: pointer; clicked => { if (i == 0) { root.minimize(); } else { root.close-window(); } } }
+    }
+
+    // Sign in
+    if !root.logged-in: Rectangle {
+        x: 200px; y: 0; width: 700px; height: parent.height;
+        Stage { x: 370px; y: 46px; width: 300px; height: parent.height - 60px; mood: 0; }
+        VerticalLayout {
+            x: 24px; y: 60px; width: 320px; height: parent.height - 90px; alignment: center; spacing: 10px;
+            Display { text: "Hi! I'm Mini."; font-size: 34px; }
+            Text { text: root.busy ? "Checking your key..." : "Give me your Nord access token and I'll hide us."; color: C.text; font-size: 12px; wrap: word-wrap; }
+            if root.message != "": Text { text: root.message; color: C.warn; font-size: 11px; wrap: word-wrap; }
+            Text { text: "Nord Account > NordVPN > Advanced settings > Get access token. MiniNord swaps it for a connection key and doesn't keep the token."; color: C.dim; font-size: 10px; wrap: word-wrap; }
+            token := Input { placeholder: "paste token"; secret: true; accepted => { root.login(self.text); } }
+            Button { primary: true; height: 40px; text: root.busy ? "CHECKING" : "SIGN IN"; clicked => { root.login(token.text); } }
         }
     }
 
-    VerticalLayout {
-        y: 48px;
-        height: parent.height - 48px;
-        padding: 16px;
-        padding-top: 12px;
-        padding-bottom: 14px;
-        spacing: 10px;
-
-        // Notices, outside the story where Mini doesn't say them.
-        if root.logged-in && root.tab != 0 && root.message != "": Text {
-            text: "! " + root.message;
-            color: C.warn;
-            font-size: 11px;
-            wrap: word-wrap;
-        }
-
-        // Sign in
-        if !root.logged-in: VerticalLayout {
-            alignment: start;
-            spacing: 10px;
-            Stage { height: 244px; pose: 0; }
-            Dialogue {
-                line: root.busy ? "Checking your key..." : "Hi! I'm Mini. Give me your Nord access token and I'll hide us.";
-                note: root.message;
+    // Home
+    if root.logged-in && root.tab == 0: Rectangle {
+        x: 200px; y: 0; width: 700px; height: parent.height;
+        Stage { x: 330px; y: 46px; width: 344px; height: parent.height - 52px; mood: root.mood; }
+        Kana { x: parent.width - 20px; y: 52px; width: 14px; }
+        VerticalLayout {
+            x: 14px; y: 30px; width: 322px; height: parent.height - 46px;
+            alignment: center;
+            spacing: 8px;
+            Display {
+                text: root.mood == 0 ? "Exposed." : root.mood == 1 ? "Connecting" : root.mood == 2 ? "Checking" : root.mood == 3 ? "Secured." : root.mood == 4 ? "No internet" : "Retrying";
+                font-size: 42px;
             }
-            Text {
-                text: "Nord Account > NordVPN > Advanced settings > Get access token. MiniNord swaps it for a connection key and doesn't keep the token.";
-                color: C.dim;
-                font-size: 10px;
-                wrap: word-wrap;
-            }
-            token := Input {
-                placeholder: "paste token";
-                secret: true;
-                accepted => { root.login(self.text); }
-            }
-            Button {
-                primary: true;
-                text: root.busy ? "CHECKING" : "SIGN IN";
-                clicked => { root.login(token.text); }
-            }
-        }
-
-        // Story
-        if root.logged-in && root.tab == 0: VerticalLayout {
-            spacing: 10px;
-            Stage {
-                vertical-stretch: 1;
-                pose: root.mood == 0 || root.mood == 5 ? 1 : root.mood == 1 ? 3 : root.mood == 4 ? 2 : 0;
-                tone: root.tone;
-                tag: root.tag;
-                has-button: root.update-ready;
-                tag-tone: root.mood == 0 ? C.off-tag : root.mood == 4 ? C.idle-tag : root.mood == 5 ? C.warn : C.soft;
-                background: root.mood == 0 ? C.off-bg : root.mood == 4 ? C.idle-bg : root.mood == 5 ? #1c1408 : C.on-bg;
-                if root.update-ready: Button {
-                    x: parent.width - 148px;
-                    y: 8px;
-                    width: 140px;
-                    height: 24px;
-                    primary: true;
-                    text: "INSTALL UPDATE";
-                    clicked => { root.install-update(); }
-                }
-            }
-            if root.details != "": Label {
-                height: 14px;
-                text: root.details;
-                color: C.dim;
-                font-size: 10px;
-                horizontal-alignment: center;
-            }
-            Dialogue { line: root.line; note: root.note; }
+            Label { text: root.tag; color: root.tone; font-size: 10px; font-weight: 700; }
+            if root.details != "": Label { text: root.details; color: C.dim; font-size: 10px; }
+            Rectangle { height: 6px; Rectangle { x: 0; y: 3px; width: 48px; height: 2px; background: root.tone; } }
+            Speech { mood: root.mood; line: root.line; note: root.note; }
+            if root.update-ready: Action { primary: true; text: "Install update"; clicked => { root.install-update(); } }
             if root.mood == 1: VerticalLayout {
-                spacing: 8px;
-                HorizontalLayout {
-                    height: 44px;
-                    spacing: 6px;
-                    for m in [
-                        { name: "BOUNCER", on: root.kill-switch },
-                        { name: "PLUMBER", on: root.leak-protection },
-                        { name: "TWINS", on: root.split-enabled },
-                    ]: Rectangle {
-                        horizontal-stretch: 1;
-                        preferred-width: 0;
-                        background: C.panel;
-                        border-width: 1px;
-                        border-radius: C.radius;
-                        border-color: C.line;
-                        Label { y: 7px; height: 14px; width: parent.width; horizontal-alignment: center; text: m.name; font-size: 10px; font-weight: 700; }
-                        Label { y: 24px; height: 13px; width: parent.width; horizontal-alignment: center; text: m.on ? "READY" : "ASLEEP"; font-size: 9px; color: m.on ? C.blue : C.dim; }
-                    }
+                spacing: 6px;
+                Label {
+                    text: "Bouncer " + (root.kill-switch ? "ready" : "asleep") + " · Plumber " + (root.leak-protection ? "ready" : "asleep") + " · Twins " + (root.split-enabled ? "ready" : "asleep");
+                    color: C.dim; font-size: 10px;
                 }
-                Button { height: 44px; text: "> NEVER MIND (CANCEL)"; clicked => { root.toggle(); } }
+                Action { text: "Never mind (cancel)"; clicked => { root.toggle(); } }
             }
             if root.mood != 1: VerticalLayout {
-                spacing: 8px;
-                Button {
-                    height: 44px;
-                    primary: true;
-                    text: root.mood == 0 ? "> HIDE US! · " + root.default-label
-                        : root.mood == 4 ? "> TRY ANOTHER SERVER"
-                        : root.mood == 5 ? "> STOP TRYING"
-                        : "> SHOW ME OTHER PLACES";
-                    clicked => {
-                        if (root.mood == 0 || root.mood == 5) { root.toggle(); } else { root.tab = 1; }
-                    }
+                spacing: 6px;
+                Action {
+                    primary: !root.update-ready;
+                    text: root.mood == 0 ? "Hide us! · " + root.default-label
+                        : root.mood == 4 ? "Try another server"
+                        : root.mood == 5 ? "Stop trying"
+                        : "Show me other places";
+                    clicked => { if (root.mood == 0 || root.mood == 5) { root.toggle(); } else { root.tab = 1; } }
                 }
-                Button {
-                    height: 44px;
-                    text: root.mood == 0 ? "> TAKE ME SOMEWHERE ELSE"
-                        : root.mood == 4 ? "> DISCONNECT"
-                        : root.mood == 5 ? "> PICK ANOTHER SERVER"
-                        : "> DROP THE DISGUISE (DISCONNECT)";
-                    clicked => {
-                        if (root.mood == 0 || root.mood == 5) { root.tab = 1; } else { root.toggle(); }
-                    }
+                Action {
+                    text: root.mood == 0 ? "Take me somewhere else"
+                        : root.mood == 4 ? "Disconnect"
+                        : root.mood == 5 ? "Pick another server"
+                        : "Drop the disguise (disconnect)";
+                    clicked => { if (root.mood == 0 || root.mood == 5) { root.tab = 1; } else { root.toggle(); } }
                 }
                 if root.can-pause && root.mood != 0 && root.mood != 5: HorizontalLayout {
                     height: 28px;
                     spacing: 6px;
                     for p in [ { label: "PAUSE 5M", minutes: 5 }, { label: "15M", minutes: 15 }, { label: "60M", minutes: 60 } ]: Button {
-                        horizontal-stretch: 1;
-                        preferred-width: 0;
-                        min-width: 0;
+                        horizontal-stretch: 1; preferred-width: 0; min-width: 0; height: 28px;
                         text: p.label;
                         clicked => { root.pause(p.minutes); }
                     }
                 }
             }
         }
+    }
 
+    // Servers and Squad
+    if root.logged-in && root.tab != 0: VerticalLayout {
+        x: 216px; y: 46px; width: parent.width - 232px; height: parent.height - 60px;
+        spacing: 10px;
+        if root.message != "": Text { text: "! " + root.message; color: C.warn; font-size: 11px; wrap: word-wrap; }
         // Servers
         if root.logged-in && root.tab == 1: VerticalLayout {
             spacing: 8px;
@@ -860,7 +638,7 @@ export component MainWindow inherits Window {
                 spacing: 6px;
                 padding-right: 14px;
                 Member {
-                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/bouncer.png") : C.style == 1 ? @image-url("../assets/vinyl/story/bouncer.png") : @image-url("../assets/story/bouncer.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/bouncer_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/bouncer_zz.png") : @image-url("../assets/story/bouncer_zz.png"));
+                    art: self.on ? @image-url("../assets/art/thumb-guard.png") : @image-url("../assets/art/thumb-doze-guard.png");
                     name: "BOUNCER";
                     job: "Kill switch: no VPN, no entry";
                     on: root.kill-switch;
@@ -868,7 +646,7 @@ export component MainWindow inherits Window {
                     opened => { root.set-option("kill-switch", !self.on); }
                 }
                 Member {
-                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/plumber.png") : C.style == 1 ? @image-url("../assets/vinyl/story/plumber.png") : @image-url("../assets/story/plumber.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/plumber_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/plumber_zz.png") : @image-url("../assets/story/plumber_zz.png"));
+                    art: self.on ? @image-url("../assets/art/thumb-plumber.png") : @image-url("../assets/art/thumb-doze-plumber.png");
                     name: "PLUMBER";
                     job: "Leak protection: plugs DNS and IPv6";
                     on: root.leak-protection;
@@ -876,7 +654,7 @@ export component MainWindow inherits Window {
                     opened => { root.set-option("leak-protection", !self.on); }
                 }
                 Member {
-                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/twins.png") : C.style == 1 ? @image-url("../assets/vinyl/story/twins.png") : @image-url("../assets/story/twins.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/twins_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/twins_zz.png") : @image-url("../assets/story/twins_zz.png"));
+                    art: self.on ? @image-url("../assets/art/thumb-twins.png") : @image-url("../assets/art/thumb-doze-twins.png");
                     name: "TWINS";
                     job: "Split tunnel: " + root.split-apps.length + (root.split-apps.length == 1 ? " app goes around >" : " apps go around >");
                     on: root.split-enabled;
@@ -884,7 +662,7 @@ export component MainWindow inherits Window {
                     opened => { root.split-view = true; }
                 }
                 Member {
-                    art: self.on ? (C.style == 2 ? @image-url("../assets/gruvbox/story/translator.png") : C.style == 1 ? @image-url("../assets/vinyl/story/translator.png") : @image-url("../assets/story/translator.png")) : (C.style == 2 ? @image-url("../assets/gruvbox/story/translator_zz.png") : C.style == 1 ? @image-url("../assets/vinyl/story/translator_zz.png") : @image-url("../assets/story/translator_zz.png"));
+                    art: self.on ? @image-url("../assets/art/thumb-reader.png") : @image-url("../assets/art/thumb-doze-reader.png");
                     name: "TRANSLATOR";
                     job: self.on ? "Custom DNS: your own servers" : "Custom DNS: asleep... zz";
                     on: root.custom-dns-on;
@@ -908,18 +686,6 @@ export component MainWindow inherits Window {
                 Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 Toggle { title: "Block until connected"; hint: "No internet from start-up until the VPN is up"; on: root.boot-block; flipped(v) => { root.set-option("boot-block", v); } }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Label { width: 54px; text: "Style"; font-weight: 700; vertical-alignment: center; }
-                    for n[i] in ["NORD", "VINYL", "GRUVBOX"]: Button {
-                        horizontal-stretch: 1;
-                        preferred-width: 0;
-                        min-width: 0;
-                        text: n;
-                        primary: C.style == i;
-                        clicked => { root.set-option("style" + i, true); }
-                    }
-                }
                 Toggle { title: "Quiet Mini"; hint: "No speech bubbles or notifications"; on: root.quiet; flipped(v) => { root.set-option("quiet", v); } }
                 HorizontalLayout {
                     spacing: 6px;
@@ -962,38 +728,6 @@ export component MainWindow inherits Window {
                 }
             }
         }
-        if !root.logged-in: Rectangle { vertical-stretch: 1; }
-
-        // Tabs
-        if root.logged-in: HorizontalLayout {
-            height: 42px;
-            spacing: 6px;
-            for name[i] in ["STORY", "SERVERS", "SQUAD"]: Rectangle {
-                horizontal-stretch: 1;
-                preferred-width: 0;
-                background: root.tab == i ? C.tint : C.panel;
-                border-width: 1px;
-                border-radius: C.radius;
-                border-color: root.tab == i ? C.blue : C.line;
-                Label {
-                    text: name;
-                    horizontal-alignment: center;
-                    color: root.tab == i ? C.blue : C.dim;
-                    font-weight: 700;
-                    font-size: 11px;
-                }
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.tab = i; root.picking = false; root.split-view = false; }
-                }
-            }
-        }
     }
-    // Edge, since there is no system frame; worn styles fray it instead.
-    if !C.worn: Rectangle { border-width: 1px; border-color: C.line; }
-    if C.worn: Image {
-        width: 100%;
-        height: 100%;
-        source: C.style == 2 ? @image-url("../assets/gruvbox/over.png") : @image-url("../assets/vinyl/over.png");
-    }
+    Rectangle { border-width: 1px; border-color: C.line; }
 }

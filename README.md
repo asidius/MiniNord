@@ -102,15 +102,7 @@ Mini's chat, agent and desktop sprite can be added to Omarchy 4. Your theme and 
 curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/install.sh | sh
 ```
 
-Use `sh -s -- --vinyl` or `sh -s -- --gruvbox` in place of `sh` for another style. [More, and how to remove it](omarchy/README.md).
-
-In the app (Windows and Arch), pick a style under **Squad > Style**. The app icon follows it on Arch.
-
-| Style | Look |
-|---|---|
-| Nord | Blue pixel art |
-| Vinyl | Brown hair, autumn eyes, tanned skin, on a worn record sleeve |
-| Gruvbox | Ink drawing in Gruvbox colours, on a worn record sleeve |
+[More, and how to remove it](omarchy/README.md).
 
 <a name="chat"></a>
 <p><img src="docs/h-chat.png" alt="Talk to Mini" width="100%"></p>
@@ -205,7 +197,7 @@ Only what you type can trigger an action, never the model. Windows cover the spr
 
 From a clone on Arch: `cd linux && makepkg -si`.
 
-Art: `tools/readme_art.py` draws the README graphics; `assets/mini/make_parts.py` cuts Mini's face parts; `tools/style.py`, `tools/worn.py` then `tools/style_sprite.py` build the Vinyl and Gruvbox styles (`tools/gruvbox_sheets.py` cuts the Gruvbox sheets).
+Art: `tools/mini_art.py` cuts Mini's full-body poses and makes the icons; `tools/readme_art.py` draws the README graphics.
 
 **Third-party files** (`vendor/`, `assets/fonts/`)
 
