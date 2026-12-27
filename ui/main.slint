@@ -275,7 +275,7 @@ component Speech inherits Rectangle {
     border-width: 1px;
     border-color: C.line;
     TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Mini.next(); } }
-    Image { x: 10px; y: 8px; width: 40px; height: 40px; image-fit: contain; source: root.face; }
+    Image { x: 10px; y: 8px; width: 40px; height: 40px; image-fit: contain; source: root.face; colorize: C.dim; }
     Label { x: 58px; y: 20px; text: "MINI"; color: C.blue; font-weight: 700; }
     Text { x: 8px; y: 52px; width: parent.width - 8px; height: 46px; text: root.line; color: C.text; font-size: 11px; wrap: word-wrap; }
     if root.note != "": Text { x: 12px; y: 100px; width: parent.width - 20px; height: 28px; text: root.note; color: C.warn; font-size: 10px; wrap: word-wrap; overflow: elide; }
@@ -294,7 +294,7 @@ component Member inherits Rectangle {
     border-radius: C.radius;
     border-color: root.on ? C.blue.with-alpha(0.6) : C.line;
     body := TouchArea { mouse-cursor: pointer; clicked => { root.opened(); } }
-    Image { x: 6px; y: 4px; width: 56px; height: 60px; image-fit: contain; source: root.art; colorize: C.art; opacity: root.on ? 1 : 0.6; }
+    Image { x: 6px; y: 4px; width: 56px; height: 60px; image-fit: contain; source: root.art; colorize: C.dim; opacity: root.on ? 1 : 0.5; }
     Label { x: 72px; y: 15px; width: parent.width - 156px; height: 16px; text: root.name; font-weight: 700; color: root.on ? C.text : C.dim; }
     Label { x: 72px; y: 36px; width: parent.width - 156px; height: 14px; text: root.job; color: C.dim; font-size: 10px; }
     Switch {

@@ -46,17 +46,17 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 <a name="use"></a>
 <p><img src="docs/h-use.png" alt="Using it" width="100%"></p>
 
-<p align="center"><img src="docs/tabs.png" alt="The Story, Servers and Squad tabs" width="100%"></p>
+<p align="center"><img src="docs/tabs.png" alt="The Home, Servers and Squad tabs" width="100%"></p>
 
 | Tab | What you do there |
 |---|---|
-| **Story** | Connect, disconnect, pause for 5, 15 or 60 minutes, see your IP, time and data used |
+| **Home** | **Off / On** and the server at the top. Connect, pause for 5, 15 or 60 minutes, see your IP, time and data used |
 | **Servers** | Pick a country or server, search, set your default, mark favourites with **FAV** |
 | **Squad** | All the settings, updates and **Copy report** |
 
 **The tray icon tells you where you stand:**
 
-<p align="center"><img src="docs/tray.png" alt="Blue: secured. Grey: connected, no internet. Red: not connected." width="100%"></p>
+<p align="center"><img src="docs/tray.png" alt="Cream: secured. Grey: connected, no internet. Red: not connected." width="100%"></p>
 
 **Right-click the tray icon** for your favourites, the last servers you used, and pause.
 
