@@ -61,7 +61,6 @@ def header(name,n,title,sub):
     im.save(R+f'docs/h-{name}.png',optimize=True)
 for n,(name,title,sub) in enumerate((('start','Get started','three steps'),('use','Using it','three tabs and a tray icon'),
         ('squad','The squad','each one guards a setting'),('mini','Play with Mini','pet her, poke her'),
-        ('omarchy','Mini for Omarchy','chat and desktop sprite'),('chat','Talk to Mini','a model on your PC or your own account'),
         ('help','Help','quick fixes')),1):
     header(name,f'{n:02}',title,sub)
 

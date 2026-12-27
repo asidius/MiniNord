@@ -14,8 +14,6 @@
 <a href="#use">Using it</a> &nbsp;·&nbsp;
 <a href="#squad">The squad</a> &nbsp;·&nbsp;
 <a href="#mini">Play with Mini</a> &nbsp;·&nbsp;
-<a href="#omarchy">Omarchy</a> &nbsp;·&nbsp;
-<a href="#chat">Talk to Mini</a> &nbsp;·&nbsp;
 <a href="#help">Help</a>
 </p>
 
@@ -41,7 +39,7 @@ sudo pacman -U mininord-x86_64.pkg.tar.zst
 
 Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 
-> The Arch version and Omarchy extras are not yet confirmed on real hardware.
+> The Arch version is not yet confirmed on real hardware.
 
 <a name="use"></a>
 <p><img src="docs/h-use.png" alt="Using it" width="100%"></p>
@@ -92,71 +90,6 @@ A sleeping guardian means that setting is off. **Squad** also has **Allow local 
 | Click beside her, or her text box | Says something new |
 | Leave her alone while secured | Dozes off |
 | Stay up late, stay connected for hours, or open her on a holiday | Has something to say about it |
-
-<a name="omarchy"></a>
-<p><img src="docs/h-omarchy.png" alt="Mini for Omarchy" width="100%"></p>
-
-Mini's chat, agent and desktop sprite can be added to Omarchy 4. Your theme and bar stay as they are.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/asidius/MiniNord/main/omarchy/install.sh | sh
-```
-
-[More, and how to remove it](omarchy/README.md).
-
-<a name="chat"></a>
-<p><img src="docs/h-chat.png" alt="Talk to Mini" width="100%"></p>
-
-Mini can chat, react and run a few actions, using Claude, Gemini or a model on your own PC.
-
-![Mini chat, settings and sprite](omarchy/chat.png)
-
-1. Install the add-on (above).
-2. Open **Mini Settings** and pick her brain:
-   - **Claude** or **Gemini**: sign in first from the robot button in Omarchy's bar. Chats leave your PC and count against your plan.
-   - **Ollama**: press **Set up Ollama** (about 3-4 GB). Chats stay on your PC.
-3. Press **Super+Alt+M**, or click the desktop sprite.
-
-<details>
-<summary><b>Manual setup, settings and fixes</b></summary>
-
-### Set up Ollama by hand
-Instead of the button, use the line for your graphics card:
-
-```sh
-sudo pacman -S ollama-rocm   # AMD
-sudo pacman -S ollama-cuda   # NVIDIA
-```
-
-Then:
-
-```sh
-sudo systemctl enable --now ollama
-ollama pull qwen3.5:4b
-```
-
-Press **Refresh** in Mini Settings. Any other model you pull shows up there too.
-
-### Settings
-| Setting | Choices |
-|---|---|
-| Look | Popup, or desktop sprite (corner, size, one screen or all) |
-| Use | Claude, Gemini or Ollama |
-| FIX IT (in chat) | Opens Omarchy's agent in a terminal to troubleshoot, with full agent access |
-| Chat | on / off |
-| Reactions | VPN changes, low battery, Omarchy updates |
-| Actions (off by default) | `open <app>`, volume, mute, lock, VPN connect/disconnect |
-| Quiet in fullscreen | hides her and unloads the model |
-| Unload after | 1, 5 or 30 minutes idle |
-
-Only what you type can trigger an action, never the model. Windows cover the sprite unless **Stay above windows** is on.
-
-### If she doesn't answer
-- "Can't reach Ollama": run `systemctl status ollama`.
-- "Couldn't reach Claude" or Gemini: sign in from the robot button in the bar, then ask again.
-- "Don't have that model": run `ollama pull qwen3.5:4b`, then press **Refresh**.
-
-</details>
 
 <a name="help"></a>
 <p><img src="docs/h-help.png" alt="Help" width="100%"></p>
