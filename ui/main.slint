@@ -435,12 +435,37 @@ export component MainWindow inherits Window {
             }
         }
         if root.logged-in && root.tab != 0: Image {
-            x: 10px; y: parent.height - 232px; width: parent.width - 20px; height: 180px; image-fit: contain;
+            x: 10px; y: parent.height - 276px; width: parent.width - 20px; height: 180px; image-fit: contain;
             source: root.tab == 1 ? @image-url("../assets/art/side-reader.png") : root.split-view ? @image-url("../assets/art/side-twins.png")
                 : root.kill-switch ? @image-url("../assets/art/side-guard.png") : @image-url("../assets/art/side-plumber.png");
         }
-        Barcode { x: 14px; y: parent.height - 50px; width: 140px; }
-        Label { x: 14px; y: parent.height - 34px; width: parent.width - 28px; text: root.version; color: C.dim; font-size: 10px; }
+        Barcode { x: 14px; y: parent.height - 86px; width: 140px; }
+        Label { x: 14px; y: parent.height - 70px; width: parent.width - 28px; text: root.version; color: C.dim; font-size: 10px; }
+        // Updates live with the version number: check, progress and install.
+        Rectangle {
+            x: 12px; y: parent.height - 50px; width: parent.width - 24px; height: 40px;
+            property <bool> working: root.update-note == "Checking..." || root.update-note == "Downloading...";
+            border-radius: C.radius;
+            border-width: root.update-ready ? 0px : 1px;
+            border-color: C.line;
+            background: root.update-ready ? (upd.has-hover ? C.blue.brighter(10%) : C.blue) : upd.has-hover && !self.working ? C.raised : transparent;
+            Text {
+                x: 8px; width: parent.width - 16px; height: parent.height;
+                text: root.update-ready ? "Install update →" : root.update-note == "" ? "Check for updates" : root.update-note;
+                color: root.update-ready ? C.ink : C.text;
+                font-size: 10px;
+                font-weight: root.update-ready ? 700 : 400;
+                wrap: word-wrap;
+                overflow: elide;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            upd := TouchArea {
+                enabled: !parent.working;
+                mouse-cursor: pointer;
+                clicked => { if (root.update-ready) { root.install-update(); } else { root.check-update(); } }
+            }
+        }
     }
 
     // Minimise and close to the tray.
@@ -491,7 +516,6 @@ export component MainWindow inherits Window {
             if root.details != "": Label { text: root.details; color: C.dim; font-size: 10px; }
             Rectangle { height: 6px; Rectangle { x: 0; y: 3px; width: 48px; height: 2px; background: root.tone; } }
             Speech { mood: root.mood; line: root.line; note: root.note; }
-            if root.update-ready: Action { primary: true; text: "Install update"; clicked => { root.install-update(); } }
             if root.mood == 1: VerticalLayout {
                 spacing: 6px;
                 Label {
@@ -503,7 +527,7 @@ export component MainWindow inherits Window {
             if root.mood != 1: VerticalLayout {
                 spacing: 6px;
                 Action {
-                    primary: !root.update-ready;
+                    primary: true;
                     text: root.mood == 0 ? "Hide us! · " + root.default-label
                         : root.mood == 4 ? "Try another server"
                         : root.mood == 5 ? "Stop trying"
@@ -774,26 +798,9 @@ export component MainWindow inherits Window {
                         horizontal-stretch: 1;
                         preferred-width: 0;
                         min-width: 0;
-                        primary: root.update-ready;
-                        text: root.update-ready ? "INSTALL UPDATE" : "CHECK UPDATE";
-                        clicked => {
-                            if (root.update-ready) { root.install-update(); } else { root.check-update(); }
-                        }
-                    }
-                    Button {
-                        horizontal-stretch: 1;
-                        preferred-width: 0;
-                        min-width: 0;
                         text: "COPY REPORT";
                         clicked => { root.copy-report(); }
                     }
-                }
-                Label {
-                    height: 14px;
-                    horizontal-alignment: center;
-                    text: root.update-note == "" ? root.version : root.version + " · " + root.update-note;
-                    color: C.dim;
-                    font-size: 10px;
                 }
             }
         }
