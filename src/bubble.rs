@@ -15,8 +15,10 @@ const WORRIED: &[u8] = include_bytes!("../assets/art/teary-disc.png");
 const SAD: &[u8] = include_bytes!("../assets/art/tears-disc.png");
 const REGULAR: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf");
+const SERIF: &[u8] = include_bytes!("../assets/fonts/PlayfairDisplay-Black.ttf");
 const PANEL: [u8; 3] = [0x10, 0x10, 0x10];
-const EDGE: [u8; 3] = [0x33, 0x33, 0x33];
+const EDGE: [u8; 3] = [0x30, 0x30, 0x2e];
+const DIM: [u8; 3] = [0x98, 0x95, 0x8e];
 const INK: [u8; 3] = [0xe4, 0xe0, 0xd8];
 
 /// What she might say. Each saying is up to four lines of 18 letters.
@@ -107,6 +109,28 @@ impl Canvas {
         }
     }
 
+    /// Printed grain over a rectangle: each logical pixel a shade lighter or not.
+    fn grain(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        let k = self.k as i32;
+        for py in y * k..(y + h) * k {
+            for px in x * k..(x + w) * k {
+                let mut n = ((px / k - x) as u32).wrapping_mul(0x9e37_79b1) ^ ((py / k - y) as u32).wrapping_mul(0x85eb_ca77);
+                n = (n ^ (n >> 15)).wrapping_mul(0x2c1b_3c6d);
+                self.blend(px, py, INK, (n >> 24) % 11);
+            }
+        }
+    }
+
+    /// The app's framed box: a hairline with a tick in two corners.
+    fn frame(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        for (rx, ry, rw, rh) in [(x, y, w, 1), (x, y + h - 1, w, 1), (x, y, 1, h), (x + w - 1, y, 1, h)] {
+            self.rect(rx, ry, rw, rh, EDGE);
+        }
+        for (rx, ry, rw, rh) in [(x, y, 7, 1), (x, y, 1, 7), (x + w - 7, y + h - 1, 7, 1), (x + w - 1, y + h - 7, 1, 7)] {
+            self.rect(rx, ry, rw, rh, DIM);
+        }
+    }
+
     /// Writes `text` with its baseline at `y`.
     fn text(&mut self, font: &fontdue::Font, size: f32, x: i32, y: i32, text: &str, c: [u8; 3]) {
         let k = self.k as f32;
@@ -122,7 +146,7 @@ impl Canvas {
     }
 
     /// A PNG fitted into a `size` square, averaged down so no line of a face is skipped.
-    fn picture(&mut self, data: &[u8], x: i32, y: i32, size: i32) {
+    fn picture(&mut self, data: &[u8], x: i32, y: i32, size: i32, tint: [u8; 3]) {
         let Ok(mut reader) = png::Decoder::new(data).read_info() else { return };
         let mut raw = vec![0; reader.output_buffer_size()];
         let Ok(info) = reader.next_frame(&mut raw) else { return };
@@ -145,9 +169,8 @@ impl Canvas {
                     }
                 }
                 if sum[3] > 0 {
-                    let c = [0, 1, 2].map(|n| (sum[n] / sum[3]) as u8);
                     let a = sum[3] / ((x1 - x0) * (y1 - y0)) as u32;
-                    self.blend(x * self.k as i32 + col as i32, y * self.k as i32 + row as i32, c, a);
+                    self.blend(x * self.k as i32 + col as i32, y * self.k as i32 + row as i32, tint, a);
                 }
             }
         }
@@ -166,7 +189,8 @@ pub const UPDATE_WORDS: &[&str] = &["Ooh! New version!", "Click me and", "take a
 pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below: bool, k: usize) -> Vec<u8> {
     static FACE: OnceLock<fontdue::Font> = OnceLock::new();
     static HEAVY: OnceLock<fontdue::Font> = OnceLock::new();
-    let (plain, bold) = (font(REGULAR, &FACE), font(BOLD, &HEAVY));
+    static TITLE: OnceLock<fontdue::Font> = OnceLock::new();
+    let (plain, bold, serif) = (font(REGULAR, &FACE), font(BOLD, &HEAVY), font(SERIF, &TITLE));
     // The news is cheerful, however things are going.
     let mood = if news { Mood::Secured } else { mood };
     let mut c = Canvas::new(k.max(1));
@@ -177,9 +201,10 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
     let by = if below { 16 + slide } else { 12 - slide };
     let tail_x = tail_x.clamp(bx + 24, bx + BODY_W - 24);
 
-    c.rect(bx, by, BODY_W, BODY_H, EDGE);
-    c.rect(bx + 1, by + 1, BODY_W - 2, BODY_H - 2, PANEL);
-    c.rect(bx, by, 3, BODY_H, accent);
+    // A printed card, framed as the app's title plate is.
+    c.rect(bx, by, BODY_W, BODY_H, PANEL);
+    c.grain(bx, by, BODY_W, BODY_H);
+    c.frame(bx, by, BODY_W, BODY_H);
     for step in 0..8 {
         let half = 8 - step;
         let y = if below { by - step } else { by + BODY_H - 1 + step };
@@ -195,18 +220,27 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
         Mood::NoNet => SAD,
         _ => HAPPY,
     };
-    c.picture(face, bx + 12 + shake, by + 10 + bob, 84);
+    c.frame(bx + 10, by + 10, 84, 84);
+    c.picture(face, bx + 12 + shake, by + 11 + bob, 80, DIM);
 
+    // "Mini //NORD_", the state as a square at the far end, a rule below.
     let left_edge = bx + 108;
-    c.text(bold, 12.0, left_edge, by + 22, "MINI", accent);
-    c.rect(left_edge + 38, by + 15, 6, 6, accent);
+    c.text(serif, 20.0, left_edge, by + 26, "Mini", INK);
+    for (n, ch) in "//NORD_".chars().enumerate() {
+        c.text(bold, 9.0, left_edge + 48 + n as i32 * 8, by + 25, ch.encode_utf8(&mut [0; 4]), DIM);
+    }
+    c.rect(bx + BODY_W - 20, by + 15, 7, 7, accent);
+    c.rect(left_edge, by + 34, BODY_W - 120, 1, EDGE);
+    for (n, w) in [2, 1, 3, 1, 1, 2, 1, 3, 2, 1].iter().enumerate() {
+        c.rect(bx + BODY_W - 52 + n as i32 * 4, by + BODY_H - 18, *w, 8, EDGE);
+    }
 
     // Words appear a letter at a time.
     let text = if news { UPDATE_WORDS } else { sayings(mood).get(saying).copied().unwrap_or_default() };
     let mut left = (t.saturating_sub(POP_MS) / TYPE_MS) as usize;
     for (n, line) in text.iter().enumerate() {
         let shown: String = line.chars().take(left).collect();
-        c.text(plain, 14.0, left_edge, by + 44 + n as i32 * 17, &shown, INK);
+        c.text(plain, 13.0, left_edge, by + 51 + n as i32 * 15, &shown, INK);
         left = left.saturating_sub(line.len());
     }
 
@@ -214,7 +248,7 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
     if mood == Mood::NoNet {
         for d in 0..3 {
             let lift = if t / 300 % 3 == d as u64 { 3 } else { 0 };
-            c.rect(bx + BODY_W - 40 + d * 10, by + 15 - lift, 5, 5, accent);
+            c.rect(bx + BODY_W - 56 + d * 10, by + 17 - lift, 4, 4, accent);
         }
     }
     c.px
