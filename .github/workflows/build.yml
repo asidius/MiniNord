@@ -32,9 +32,6 @@ jobs:
           echo "number=$base.$(( ${last:--1} + 1 ))" >> "$GITHUB_OUTPUT"
   arch-package:
     needs: version
-    # Off while the work is on Windows. To bring it back, remove this line and
-    # add the package to the release job again.
-    if: false
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
@@ -107,10 +104,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: MiniNord
+          pattern: '{MiniNord,arch}'
           merge-multiple: true
       - name: Publish release (the app updates from this)
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.number }}
-        run: gh release create "v$VERSION" MiniNord-Setup.exe MiniNord.exe --target "$GITHUB_SHA" --title "Version $VERSION" --notes "$(git log -1 --pretty=%B)"
+        run: gh release create "v$VERSION" MiniNord-Setup.exe MiniNord.exe mininord-x86_64.pkg.tar.zst --target "$GITHUB_SHA" --title "Version $VERSION" --notes "$(git log -1 --pretty=%B)"
