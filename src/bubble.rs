@@ -205,10 +205,18 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
     c.rect(bx, by, BODY_W, BODY_H, PANEL);
     c.grain(bx, by, BODY_W, BODY_H);
     c.frame(bx, by, BODY_W, BODY_H);
+    // Not connected is said in red, loudly enough to catch from across the room.
+    let down = matches!(mood, Mood::Off | Mood::Retry);
+    let edge = if down { accent } else { EDGE };
+    if down {
+        for (x, y, w, h) in [(bx, by, BODY_W, 2), (bx, by + BODY_H - 2, BODY_W, 2), (bx, by, 2, BODY_H), (bx + BODY_W - 2, by, 2, BODY_H)] {
+            c.rect(x, y, w, h, accent);
+        }
+    }
     for step in 0..8 {
         let half = 8 - step;
         let y = if below { by - step } else { by + BODY_H - 1 + step };
-        c.rect(tail_x - half, y, half * 2, 1, EDGE);
+        c.rect(tail_x - half, y, half * 2, 1, edge);
         c.rect(tail_x - half + 1, y, half * 2 - 2, 1, PANEL);
     }
 
@@ -229,8 +237,13 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
     for (n, ch) in "//NORD_".chars().enumerate() {
         c.text(bold, 9.0, left_edge + 48 + n as i32 * 8, by + 25, ch.encode_utf8(&mut [0; 4]), DIM);
     }
-    c.rect(bx + BODY_W - 20, by + 15, 7, 7, accent);
-    c.rect(left_edge, by + 34, BODY_W - 120, 1, EDGE);
+    if down {
+        c.rect(bx + BODY_W - 108, by + 11, 96, 17, accent);
+        c.text(bold, 10.0, bx + BODY_W - 99, by + 23, "NOT CONNECTED", [255, 255, 255]);
+    } else {
+        c.rect(bx + BODY_W - 20, by + 15, 7, 7, accent);
+    }
+    c.rect(left_edge, by + 34, BODY_W - 120, if down { 2 } else { 1 }, edge);
     for (n, w) in [2, 1, 3, 1, 1, 2, 1, 3, 2, 1].iter().enumerate() {
         c.rect(bx + BODY_W - 52 + n as i32 * 4, by + BODY_H - 18, *w, 8, EDGE);
     }

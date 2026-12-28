@@ -87,12 +87,13 @@ component Button inherits Rectangle {
 component Action inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
+    in property <bool> alert;
     callback clicked;
     height: 38px;
-    background: primary ? (ta.has-hover ? C.blue.brighter(10%) : C.blue) : ta.has-hover ? C.text : C.bg.with-alpha(0.9);
+    background: alert ? (ta.has-hover ? C.off.brighter(12%) : C.off) : primary ? (ta.has-hover ? C.blue.brighter(10%) : C.blue) : ta.has-hover ? C.text : C.bg.with-alpha(0.9);
     Rectangle { y: parent.height - 1px; height: 1px; background: C.line; }
-    Label { x: 10px; width: parent.width - 40px; text: root.text; font-weight: root.primary ? 700 : 400; color: root.primary || ta.has-hover ? C.ink : C.text; }
-    Label { x: parent.width - 26px; width: 18px; text: "→"; color: root.primary || ta.has-hover ? C.ink : C.blue; }
+    Label { x: 10px; width: parent.width - 40px; text: root.text; font-weight: root.primary ? 700 : 400; color: root.alert ? white : root.primary || ta.has-hover ? C.ink : C.text; }
+    Label { x: parent.width - 26px; width: 18px; text: "→"; color: root.alert ? white : root.primary || ta.has-hover ? C.ink : C.blue; }
     ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 component Input inherits Rectangle {
@@ -355,6 +356,7 @@ export component MainWindow inherits Window {
     in-out property <int> tab; // 0 story, 1 servers, 2 squad
     property <bool> picking;
     property <bool> split-view;
+    property <bool> down: root.logged-in && (root.mood == 0 || root.mood == 5);
     property <color> tone: mood == 0 ? C.off : mood == 4 ? C.dim : mood == 5 ? C.warn : C.blue;
 
     callback toggle();
@@ -508,8 +510,8 @@ export component MainWindow inherits Window {
             for name[i] in ["Off", "On"]: part := Rectangle {
                 x: 3px + i * 91px; y: 3px; width: 91px; height: 28px; border-radius: 2px;
                 property <bool> chosen: (i == 1) == (root.mood != 0 && root.mood != 5);
-                background: chosen ? C.text : seg.has-hover ? C.raised : transparent;
-                Label { width: parent.width; text: (part.chosen ? "// " : "") + name; horizontal-alignment: center; color: part.chosen ? C.ink : C.dim; font-weight: 700; }
+                background: chosen ? (i == 0 ? C.off : C.text) : seg.has-hover ? C.raised : transparent;
+                Label { width: parent.width; text: (part.chosen ? "// " : "") + name; horizontal-alignment: center; color: part.chosen ? (i == 0 ? white : C.ink) : C.dim; font-weight: 700; }
                 seg := TouchArea { mouse-cursor: pointer; clicked => { if (!part.chosen) { root.toggle(); } } }
             }
         }
@@ -537,6 +539,7 @@ export component MainWindow inherits Window {
             Display {
                 text: root.mood == 0 ? "Exposed." : root.mood == 1 ? "Connecting" : root.mood == 2 ? "Checking" : root.mood == 3 ? "Secured." : root.mood == 4 ? "No internet" : "Retrying";
                 font-size: 42px;
+                color: root.down ? C.off : C.text;
             }
             Label { text: root.tag; color: root.tone; font-size: 10px; font-weight: 700; }
             if root.details != "": Label { text: root.details; color: C.dim; font-size: 10px; }
@@ -554,6 +557,7 @@ export component MainWindow inherits Window {
                 spacing: 6px;
                 Action {
                     primary: true;
+                    alert: root.down;
                     text: root.mood == 0 ? "Hide us! · " + root.default-label
                         : root.mood == 4 ? "Try another server"
                         : root.mood == 5 ? "Stop trying"
@@ -831,5 +835,5 @@ export component MainWindow inherits Window {
             }
         }
     }
-    Rectangle { border-width: 1px; border-color: C.line; }
+    Rectangle { border-width: root.down ? 2px : 1px; border-color: root.down ? C.off : C.line; }
 }
