@@ -28,7 +28,7 @@ struct State {
 
 thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
 // Update news she still has to get across: kept until it's clicked.
-thread_local!(static PENDING: std::cell::Cell<Option<fn(HWND)>> = const { std::cell::Cell::new(None) });
+thread_local!(static PENDING: std::cell::Cell<Option<fn(HWND, bool)>> = const { std::cell::Cell::new(None) });
 thread_local!(static QUIET: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
 /// No bubbles at all while on. What she'd say is still tracked, so switching
