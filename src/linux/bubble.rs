@@ -271,7 +271,7 @@ impl State {
         }
         let (w, h) = (W * k, H * k);
         let Ok((buffer, canvas)) = self.pool.create_buffer(w as i32, h as i32, w as i32 * 4, wl_shm::Format::Argb8888) else { return };
-        for (i, px) in canvas.chunks_exact_mut(4).take(w * h).enumerate() {
+        for (i, px) in canvas.as_chunks_mut::<4>().0.iter_mut().take(w * h).enumerate() {
             let s = i * 4;
             // Premultiplied BGRA; alpha is only ever 0 or 255.
             px.copy_from_slice(&if art[s + 3] == 0 { [0; 4] } else { [art[s + 2], art[s + 1], art[s], 255] });

@@ -194,6 +194,9 @@ fn watch(started: impl Fn(u32)) {
 /// Move matching processes into the excluded group; their children follow.
 /// Connections opened before the move stay in the VPN until reopened.
 fn sweep(apps: &[String]) {
+    if apps.is_empty() {
+        return;
+    }
     let inside = std::fs::read_to_string(format!("{CGROUP}/cgroup.procs")).unwrap_or_default();
     let inside: std::collections::HashSet<&str> = inside.lines().collect();
     let Ok(dir) = std::fs::read_dir("/proc") else { return };

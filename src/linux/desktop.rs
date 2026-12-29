@@ -44,7 +44,7 @@ impl ksni::Tray for Item {
         [16, 32, 64]
             .map(|n| {
                 let mut data = logo.as_deref().and_then(|d| crate::icon::from_png(d, n, self.mood)).unwrap_or_else(|| crate::icon::rgba(n, self.mood));
-                for p in data.chunks_exact_mut(4) {
+                for p in data.as_chunks_mut::<4>().0 {
                     p.rotate_right(1); // RGBA to ARGB
                 }
                 ksni::Icon { width: n as i32, height: n as i32, data }

@@ -14,6 +14,8 @@ pub const SOCKET: &str = "/run/mininord.sock";
 
 /// What the service sends the window.
 #[derive(serde::Serialize, serde::Deserialize)]
+// One at a time over a socket, so the size difference costs nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum Reply {
     Status(crate::engine::Status, Option<String>),
     /// A password was needed: the settings that still apply, and why.

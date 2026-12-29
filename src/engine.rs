@@ -32,7 +32,7 @@ pub const NO_NETWORK: &str = "No network connection";
 
 /// Seconds to wait after this many failures in a row.
 fn backoff(failures: u32) -> u64 {
-    1 << failures.clamp(1, 4) - 1
+    1 << (failures.clamp(1, 4) - 1)
 }
 
 /// The server list, given up on after `wait`. The HTTP client's own timeout
@@ -241,7 +241,7 @@ pub fn run(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)) {
                         queue.rotate_left(1);
                     }
                     // Refetch after trying every candidate.
-                    if failures as usize % queue.len().max(1) == 0 {
+                    if (failures as usize).is_multiple_of(queue.len().max(1)) {
                         queue.clear();
                     }
                 }

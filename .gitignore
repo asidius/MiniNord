@@ -5,3 +5,4 @@
 /linux/pkg
 /linux/src
 /linux/*.pkg.tar.zst
+__pycache__/

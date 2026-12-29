@@ -4,6 +4,19 @@ use crate::{config, engine::{Command, Status}};
 use std::{io::{BufRead, BufReader, Write}, os::unix::net::UnixStream, sync::{mpsc::{Receiver, Sender}, Arc}, time::Duration};
 
 const NO_SERVICE: &str = "MiniNord service isn't running. Reinstall the package";
+const NOT_ALLOWED: &str = "Your user needs to be in the wheel group to use MiniNord. Add it, then sign in again";
+
+fn socket() -> String {
+    std::env::var("MININORD_SOCKET").unwrap_or_else(|_| super::SOCKET.into())
+}
+
+/// Why the service can't be reached. The socket only lets the wheel group in.
+fn unreachable() -> &'static str {
+    match UnixStream::connect(socket()) {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => NOT_ALLOWED,
+        _ => NO_SERVICE,
+    }
+}
 
 // The key lives with the service; the window only notes that one was given.
 fn marker() -> std::path::PathBuf {
@@ -34,7 +47,7 @@ pub fn drop_key(engine: &Sender<Command>) {
 pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>) + Send + Sync + 'static) {
     let report = Arc::new(report);
     let connect = || -> Option<UnixStream> {
-        let stream = UnixStream::connect(std::env::var("MININORD_SOCKET").unwrap_or_else(|_| super::SOCKET.into())).ok()?;
+        let stream = UnixStream::connect(socket()).ok()?;
         let reader = BufReader::new(stream.try_clone().ok()?);
         let report = report.clone();
         std::thread::spawn(move || {
@@ -63,6 +76,7 @@ pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)
     }
     for command in rx {
         let quit = matches!(command, Command::Quit | Command::Handover);
+        let signing_in = matches!(command, Command::SetKey(_));
         let Ok(line) = serde_json::to_string(&command) else { continue };
         let send = |s: &mut UnixStream| writeln!(s, "{line}").is_ok();
         let mut sent = link.as_mut().is_some_and(send);
@@ -71,7 +85,11 @@ pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)
             sent = link.as_mut().is_some_and(send);
         }
         if !sent && !quit {
-            report(Status::Off, Some(NO_SERVICE.into()));
+            // The key never arrived, so don't claim to be signed in.
+            if signing_in {
+                let _ = std::fs::remove_file(marker());
+            }
+            report(Status::Off, Some(unreachable().into()));
         }
         if quit {
             // Give the service a moment to take the tunnel down.
