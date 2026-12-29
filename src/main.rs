@@ -73,8 +73,13 @@ fn main() {
         }
         return;
     }
-    // Nothing was running, so there's nothing to disconnect.
+    // No window to tell. On Linux the service may still hold the tunnel up.
     if has("--disconnect") {
+        #[cfg(all(target_os = "linux", not(feature = "demo")))]
+        if let Err(e) = linux::disconnect() {
+            eprintln!("MiniNord: {e}");
+            std::process::exit(1);
+        }
         return;
     }
     // Don't lift a block that the connection about to be made will replace.

@@ -44,6 +44,24 @@ pub fn drop_key(engine: &Sender<Command>) {
     config::forget_key();
 }
 
+/// `--disconnect` with no window open: the tunnel belongs to the service, so ask it.
+pub fn disconnect() -> Result<(), String> {
+    let mut stream = UnixStream::connect(socket()).map_err(|_| unreachable().to_string())?;
+    let line = serde_json::to_string(&Command::Disconnect).map_err(|e| e.to_string())?;
+    writeln!(stream, "{line}").map_err(|_| NO_SERVICE.to_string())?;
+    // Long enough to type the password, which the service checks against this process.
+    stream.set_read_timeout(Some(Duration::from_secs(120))).map_err(|e| e.to_string())?;
+    // The first line is the state as it was; the answer follows.
+    for line in BufReader::new(stream).lines().skip(1).map_while(Result::ok) {
+        match serde_json::from_str(&line) {
+            Ok(Reply::Status(Status::Off, _)) => return Ok(()),
+            Ok(Reply::Refused(_, why)) => return Err(why),
+            _ => {}
+        }
+    }
+    Err("The service didn't answer".into())
+}
+
 pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>) + Send + Sync + 'static) {
     let report = Arc::new(report);
     let connect = || -> Option<UnixStream> {

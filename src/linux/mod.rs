@@ -5,7 +5,7 @@ mod desktop;
 mod service;
 mod tunnel;
 
-pub use client::{drop_key, has_key, run_engine, store_key};
+pub use client::{disconnect, drop_key, has_key, run_engine, store_key};
 pub use desktop::{acquire_single_instance, own_title_bar, pick_exe, pick_logo, protect, running_apps, set_auto_start, unprotect, Tray, TrayEvent};
 pub use service::daemon;
 pub use tunnel::{network_up, traffic, unblock, Session};
