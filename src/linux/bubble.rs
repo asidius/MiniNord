@@ -295,6 +295,8 @@ impl State {
             // Stays up until the mood changes.
             (self.clicked)(Click::Connect);
             return;
+        } else {
+            (self.clicked)(Click::Open);
         }
         self.done = true;
         self.surface = None;

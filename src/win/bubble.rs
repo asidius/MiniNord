@@ -23,7 +23,7 @@ struct State {
     /// states that flash past (start-up, reconnects) stay quiet.
     since: Instant,
     owner: HWND,
-    clicked: fn(HWND),
+    clicked: fn(HWND, bool),
 }
 
 thread_local!(static STATE: RefCell<Option<State>> = const { RefCell::new(None) });
@@ -65,8 +65,9 @@ fn choose(mood: Mood) -> usize {
 }
 thread_local!(static WINDOW: std::cell::Cell<HWND> = const { std::cell::Cell::new(null_mut()) });
 
-/// `owner` is the tray icon's window; `clicked` runs when the red bubble is clicked.
-pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
+/// `owner` is the tray icon's window; `clicked` runs on a click, with true for
+/// the red bubble (connect) and false otherwise (open the window).
+pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND, bool)) {
     let changed = STATE.with(|s| {
         let mut s = s.borrow_mut();
         if s.as_ref().is_some_and(|s| s.mood == mood) {
@@ -90,7 +91,7 @@ pub fn set(owner: HWND, mood: Mood, clicked: fn(HWND)) {
 }
 
 /// Show the update news now, and again after later good news until clicked.
-pub fn offer(owner: HWND, clicked: fn(HWND)) {
+pub fn offer(owner: HWND, clicked: fn(HWND, bool)) {
     PENDING.set(Some(clicked));
     show_news(owner);
 }
@@ -233,13 +234,14 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                     KillTimer(hwnd, TIMER);
                     ShowWindow(hwnd, SW_HIDE);
                     if let Some(open) = PENDING.take() {
-                        open(owner);
+                        open(owner, false);
                     }
                 } else if matches!(mood, Mood::Off | Mood::Retry) {
-                    clicked(owner);
+                    clicked(owner, true);
                 } else {
                     KillTimer(hwnd, TIMER);
                     ShowWindow(hwnd, SW_HIDE);
+                    clicked(owner, false);
                 }
             }
             return 0;

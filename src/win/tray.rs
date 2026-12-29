@@ -157,12 +157,12 @@ fn emit(event: TrayEvent) {
     });
 }
 
-fn bubble_clicked(_: HWND) {
-    emit(TrayEvent::Connect);
+fn bubble_clicked(_: HWND, connect: bool) {
+    emit(if connect { TrayEvent::Connect } else { TrayEvent::Open });
 }
 
 /// Her update news only opens the window: installing stays a button press.
-fn news_clicked(_: HWND) {
+fn news_clicked(_: HWND, _: bool) {
     emit(TrayEvent::Open);
 }
 
