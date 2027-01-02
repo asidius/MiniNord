@@ -5,8 +5,10 @@ post_install() {
     systemctl enable mininord-boot.service
 }
 
+# Leaves the start-up block as the administrator left it.
 post_upgrade() {
-    post_install
+    systemctl daemon-reload
+    systemctl enable --now mininord.socket
 }
 
 pre_remove() {

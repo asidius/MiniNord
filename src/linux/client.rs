@@ -23,9 +23,17 @@ fn marker() -> std::path::PathBuf {
     config::dir().join("signed-in")
 }
 
-fn mark_signed_in() {
-    let _ = std::fs::create_dir_all(config::dir());
-    let _ = std::fs::write(marker(), "");
+/// Only the service's answer changes this.
+fn signed_in(yes: bool) {
+    if yes {
+        let _ = std::fs::create_dir_all(config::dir());
+        let _ = std::fs::write(marker(), "");
+        // A copy an older build left in the user's folder isn't needed now.
+        config::forget_key();
+    } else {
+        let _ = std::fs::remove_file(marker());
+    }
+    crate::app::signed_in();
 }
 
 pub fn has_key() -> bool {
@@ -33,15 +41,11 @@ pub fn has_key() -> bool {
 }
 
 pub fn store_key(key: &str, engine: &Sender<Command>) -> Result<(), String> {
-    engine.send(Command::SetKey(key.into())).map_err(|_| NO_SERVICE.to_string())?;
-    mark_signed_in();
-    Ok(())
+    engine.send(Command::SetKey(key.into())).map_err(|_| NO_SERVICE.to_string())
 }
 
 pub fn drop_key(engine: &Sender<Command>) {
     let _ = engine.send(Command::ForgetKey);
-    let _ = std::fs::remove_file(marker());
-    config::forget_key();
 }
 
 /// `--disconnect` with no window open: the tunnel belongs to the service, so ask it.
@@ -73,6 +77,7 @@ pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)
                 match serde_json::from_str(&line) {
                     Ok(Reply::Status(status, warning)) => report(status, warning),
                     Ok(Reply::Refused(kept, why)) => crate::app::refused(kept, why),
+                    Ok(Reply::SignedIn(yes)) => signed_in(yes),
                     Err(_) => {}
                 }
             }
@@ -86,15 +91,12 @@ pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)
     // Older builds kept the key in the user's folder: hand it over and delete it.
     if let Some(key) = config::load_key() {
         if let (Some(s), Ok(line)) = (link.as_mut(), serde_json::to_string(&Command::SetKey(key))) {
-            if writeln!(s, "{line}").is_ok() {
-                mark_signed_in();
-                config::forget_key();
-            }
+            // Deleted here once the service says it has it.
+            let _ = writeln!(s, "{line}");
         }
     }
     for command in rx {
         let quit = matches!(command, Command::Quit | Command::Handover);
-        let signing_in = matches!(command, Command::SetKey(_));
         let Ok(line) = serde_json::to_string(&command) else { continue };
         let send = |s: &mut UnixStream| writeln!(s, "{line}").is_ok();
         let mut sent = link.as_mut().is_some_and(send);
@@ -103,10 +105,6 @@ pub fn run_engine(rx: Receiver<Command>, report: impl Fn(Status, Option<String>)
             sent = link.as_mut().is_some_and(send);
         }
         if !sent && !quit {
-            // The key never arrived, so don't claim to be signed in.
-            if signing_in {
-                let _ = std::fs::remove_file(marker());
-            }
             report(Status::Off, Some(unreachable().into()));
         }
         if quit {

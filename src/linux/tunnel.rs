@@ -4,10 +4,14 @@ use base64::Engine as _;
 use std::{io::Write, net::Ipv4Addr, process::{Command, Stdio}, sync::{Mutex, Once}, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 const DEV: &str = "mininord";
-const MARK: &str = "51820"; // also the routing table number
+/// Also the routing table number. Not 51820: wg-quick uses that by default.
+const MARK: &str = "51871";
 const TUNNEL_IP: &str = "10.5.0.2";
 const CGROUP: &str = "/sys/fs/cgroup/mininord-split";
 const LAN: &str = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 224.0.0.0/4, 255.255.255.255";
+
+/// Virtual networks made by Docker, Podman, libvirt and LXC.
+const BRIDGES: [&str; 5] = ["docker*", "br-*", "podman*", "virbr*", "lxcbr*"];
 
 fn run_with(cmd: &str, args: &[&str], input: &str) -> Result<String, String> {
     let mut child = Command::new(cmd).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Can't run {cmd}: {e}"))?;
@@ -52,7 +56,18 @@ fn ruleset(r: Rules) -> String {
         }
         out += "drop\n";
         // Containers and VMs must not slip past either.
-        forward = format!("oifname \"{DEV}\" accept\nip daddr {{ {LAN} }} accept\ndrop\n");
+        // Out through the tunnel, and the replies coming back from it.
+        forward = format!("oifname \"{DEV}\" accept\niifname \"{DEV}\" accept\n");
+        // Containers talking to each other never leave this computer.
+        for a in BRIDGES {
+            for b in BRIDGES {
+                forward += &format!("iifname \"{a}\" oifname \"{b}\" accept\n");
+            }
+        }
+        if r.allow_lan {
+            forward += &format!("ip daddr {{ {LAN} }} accept\n");
+        }
+        forward += "drop\n";
     }
     // Excluded apps: mark their sockets, and remember it for the replies.
     let mark = if r.split { format!("socket cgroupv2 level 1 \"mininord-split\" meta mark set {MARK} ct mark set {MARK}\n") } else { String::new() };
@@ -123,16 +138,20 @@ fn unversioned(path: &str) -> String {
 }
 
 fn exclude(pid: u32, apps: &[String]) {
-    if app_of(pid).is_some_and(|a| apps.iter().any(|b| unversioned(b) == unversioned(&a))) {
+    if app_of(pid).is_some_and(|a| apps.contains(&unversioned(&a))) {
         let _ = std::fs::write(format!("{CGROUP}/cgroup.procs"), pid.to_string());
     }
+}
+
+fn normalised(apps: &[String]) -> Vec<String> {
+    apps.iter().map(|a| unversioned(a)).collect()
 }
 
 /// The excluded apps, shared with the thread that watches for new processes.
 static EXCLUDED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn set_excluded(apps: &[String]) {
-    *EXCLUDED.lock().unwrap() = apps.to_vec();
+    *EXCLUDED.lock().unwrap() = normalised(apps);
     static WATCH: Once = Once::new();
     if !apps.is_empty() {
         WATCH.call_once(|| {
@@ -197,6 +216,7 @@ fn sweep(apps: &[String]) {
     if apps.is_empty() {
         return;
     }
+    let apps = &normalised(apps);
     let inside = std::fs::read_to_string(format!("{CGROUP}/cgroup.procs")).unwrap_or_default();
     let inside: std::collections::HashSet<&str> = inside.lines().collect();
     let Ok(dir) = std::fs::read_dir("/proc") else { return };
@@ -344,6 +364,9 @@ mod tests {
         let off = ruleset(Rules { kill_switch: false, leak_protection: false, allow_lan: false, split: false, dns: [Ipv4Addr::new(9, 9, 9, 9); 2] });
         assert!(all.contains("\ndrop\n") && all.contains("dnat ip to") && all.contains("cgroupv2"));
         assert!(!off.contains("drop\n") && !off.contains("dnat"));
+        assert!(all.contains("iifname \"mininord\" accept"));
+        let no_lan = ruleset(Rules { kill_switch: true, leak_protection: true, allow_lan: false, split: false, dns: [Ipv4Addr::new(9, 9, 9, 9); 2] });
+        assert!(!no_lan.contains("ip daddr { 10.0.0.0/8"));
         if let Ok(dir) = std::env::var("MININORD_DUMP") {
             std::fs::write(format!("{dir}/all.nft"), all).unwrap();
             std::fs::write(format!("{dir}/off.nft"), off).unwrap();

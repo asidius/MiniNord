@@ -95,8 +95,8 @@ jobs:
       - name: Firewall and key folder on real Windows
         run: .\mininord-tests.exe --ignored --test-threads=1
   release:
-    needs: [version, windows-exe, windows-test]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.windows-test.result == 'success' }}
+    needs: [version, arch-package, windows-exe, windows-test]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.arch-package.result == 'success' && needs.windows-test.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

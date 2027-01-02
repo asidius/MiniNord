@@ -28,6 +28,22 @@ pub fn last_error(what: &str) -> String {
     format!("{what} failed (0x{:08x})", unsafe { windows_sys::Win32::Foundation::GetLastError() })
 }
 
+/// Asked of the kernel directly, so nothing has to be started.
+pub fn version() -> String {
+    use windows_sys::Win32::System::SystemInformation::OSVERSIONINFOW;
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn RtlGetVersion(info: *mut OSVERSIONINFOW) -> i32;
+    }
+    // SAFETY: a zeroed struct of the size it states.
+    let mut v: OSVERSIONINFOW = unsafe { std::mem::zeroed() };
+    v.dwOSVersionInfoSize = std::mem::size_of::<OSVERSIONINFOW>() as u32;
+    if unsafe { RtlGetVersion(&mut v) } != 0 {
+        return "Windows".into();
+    }
+    format!("Windows {}.{}.{}", v.dwMajorVersion, v.dwMinorVersion, v.dwBuildNumber)
+}
+
 /// Libraries asked for by name come from Windows only, never from the folder
 /// the program was started in.
 pub fn harden() {

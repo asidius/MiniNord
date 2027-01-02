@@ -2,7 +2,7 @@
 use std::net::Ipv4Addr;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::{sync::Arc, time::Duration};
+use std::{sync::{Arc, OnceLock}, time::Duration};
 
 const BASE: &str = "https://api.nordvpn.com/v1";
 
@@ -106,8 +106,17 @@ pub fn parse_servers(json: &str, country_id: u32) -> Result<Vec<Server>, String>
 }
 
 pub fn agent() -> Result<ureq::Agent, String> {
-    let tls = native_tls::TlsConnector::new().map_err(|e| e.to_string())?;
-    Ok(ureq::AgentBuilder::new().tls_connector(Arc::new(tls)).https_only(true).timeout(Duration::from_secs(20)).user_agent("MiniNord/0.1").build())
+    // The TLS setup is reused. Connections aren't: one opened before the tunnel
+    // changed is dead, and the internet check needs a fresh one.
+    static TLS: OnceLock<Arc<native_tls::TlsConnector>> = OnceLock::new();
+    let tls = match TLS.get() {
+        Some(t) => t.clone(),
+        None => {
+            let made = Arc::new(native_tls::TlsConnector::new().map_err(|e| e.to_string())?);
+            TLS.get_or_init(|| made).clone()
+        }
+    };
+    Ok(ureq::AgentBuilder::new().tls_connector(tls).https_only(true).timeout(Duration::from_secs(20)).user_agent("MiniNord/0.1").build())
 }
 
 fn get(url: &str, auth: Option<&str>) -> Result<String, String> {

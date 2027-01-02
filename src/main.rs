@@ -12,8 +12,10 @@ mod demo;
 #[cfg(all(target_os = "linux", not(feature = "demo")))]
 mod linux;
 mod engine;
+mod health;
 mod icon;
 mod nord;
+mod osinfo;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod split_proto;
 mod update;

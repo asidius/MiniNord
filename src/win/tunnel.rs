@@ -180,6 +180,7 @@ fn free_tunnel_ip(own: u64) -> Result<(), String> {
             if GetIfEntry2(&mut iface) == 0 && iface.MediaConnectState == MediaConnectStateConnected {
                 result = Err("Disconnect the NordVPN app first: it's using the VPN address".into());
             } else {
+                crate::log::add("took the VPN address back from a disconnected adapter");
                 result = result.and(check(DeleteUnicastIpAddressEntry(r), "Freeing the VPN address"));
             }
         }
@@ -397,6 +398,11 @@ impl Session {
         let mut buf = [0u64; 64];
         let mut len = std::mem::size_of_val(&buf) as u32;
         if unsafe { (self.api.get_config)(self.adapter, buf.as_mut_ptr().cast(), &mut len) } == 0 {
+            return None;
+        }
+        // SAFETY: the buffer starts with the interface and is 8-byte aligned.
+        let peers = unsafe { (*buf.as_ptr().cast::<WgInterface>()).peers_count };
+        if peers == 0 || (len as usize) < std::mem::size_of::<WgInterface>() + std::mem::size_of::<WgPeer>() {
             return None;
         }
         let peer = unsafe { &*(buf.as_ptr().cast::<u8>().add(std::mem::size_of::<WgInterface>()).cast::<WgPeer>()) };

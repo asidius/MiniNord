@@ -5,16 +5,24 @@
 //! used once Nord itself has confirmed it.
 use super::{tunnel, Reply};
 use crate::{config::{self, Settings, Target}, engine::{self, Command, Status}, nord::{self, Server}};
-use std::{io::{BufRead, BufReader, Read, Write}, os::{fd::{AsRawFd, FromRawFd}, unix::net::{UnixListener, UnixStream}}, sync::{mpsc::channel, Arc, Mutex}};
+use std::{io::{BufRead, BufReader, Read, Write}, os::{fd::{AsRawFd, FromRawFd}, unix::net::{UnixListener, UnixStream}}, net::Shutdown, sync::{mpsc::{channel, Sender}, Arc, Mutex}, time::Duration};
 
-type Client = Arc<Mutex<Option<UnixStream>>>;
+/// Every window or command connected now, oldest first.
+type Clients = Arc<Mutex<Vec<(u64, UnixStream)>>>;
 
-/// The connected server, readable by desktop widgets.
+/// Far more than a person uses. The oldest is dropped past this.
+const MAX_CLIENTS: usize = 16;
+
+/// The connected server, readable by desktop widgets. Renamed into place, so a
+/// widget never reads half a file.
 fn publish(status: &Status) {
     const FILE: &str = "/run/mininord.status";
     match status {
         Status::Connected(s) => {
-            let _ = std::fs::write(FILE, format!("{}\n{}\n", s.hostname, s.name));
+            let tmp = format!("{FILE}.tmp");
+            if std::fs::write(&tmp, format!("{}\n{}\n", s.hostname, s.name)).is_ok() {
+                let _ = std::fs::rename(tmp, FILE);
+            }
         }
         _ => {
             let _ = std::fs::remove_file(FILE);
@@ -22,10 +30,16 @@ fn publish(status: &Status) {
     }
 }
 
-fn send(to: &Client, reply: &Reply) {
-    if let (Some(s), Ok(text)) = (to.lock().unwrap().as_mut(), serde_json::to_string(reply)) {
-        let _ = writeln!(s, "{text}");
-    }
+/// To one client, or to all of them. One that stops reading is dropped.
+fn send(clients: &Clients, only: Option<u64>, reply: &Reply) {
+    let Ok(text) = serde_json::to_string(reply) else { return };
+    clients.lock().unwrap().retain_mut(|(id, s)| {
+        let ok = only.is_some_and(|o| o != *id) || writeln!(s, "{text}").is_ok();
+        if !ok {
+            let _ = s.shutdown(Shutdown::Both);
+        }
+        ok
+    });
 }
 
 /// True if `new` leaves the computer less protected than `old`.
@@ -97,6 +111,124 @@ fn set_boot_rules(s: &Settings) {
     config::save_text("boot.nft", rules.as_deref());
 }
 
+/// What the clients share.
+struct State {
+    /// The protection in force, which only a password lowers.
+    accepted: Settings,
+    engaged: bool,
+    engine: Sender<Command>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+struct Service {
+    state: Mutex<State>,
+    clients: Clients,
+    last: Arc<Mutex<(Status, Option<String>)>>,
+    known: Arc<Mutex<Known>>,
+}
+
+/// Whether the administrator has to agree. `key` is the one already stored.
+fn needs_password(command: &Command, accepted: &Settings, engaged: bool, key: Option<&str>) -> bool {
+    match command {
+        Command::Connect(s) | Command::Update(s) => weakens(accepted, s),
+        Command::Disconnect | Command::Quit => engaged,
+        // The block stays, so nothing is exposed.
+        Command::Handover => engaged && !accepted.kill_switch,
+        // Moves between servers Nord itself listed.
+        Command::NextServer => false,
+        // A first sign-in is free; replacing or removing the account is not.
+        Command::SetKey(new) => key.is_some_and(|old| old != new),
+        Command::ForgetKey => key.is_some(),
+    }
+}
+
+impl Service {
+    fn status(&self, to: Option<u64>, warning: &str) {
+        let (status, _) = self.last.lock().unwrap().clone();
+        send(&self.clients, to, &Reply::Status(status, Some(warning.into())));
+    }
+
+    /// One command from one client.
+    fn handle(&self, id: u64, peer: &UnixStream, command: Command) {
+        let refuses = |state: &State| needs_password(&command, &state.accepted, state.engaged, config::load_key().as_deref());
+        // Asked without holding the lock, so a prompt left open blocks nobody.
+        let ask = refuses(&self.state.lock().unwrap());
+        let allowed = ask && authorised(peer);
+        // Nord is asked outside the lock too.
+        if let Command::Connect(s) | Command::Update(s) = &command {
+            if let Target::Server(x) = &s.default_target {
+                if !self.known.lock().unwrap().confirm(x) {
+                    return self.status(Some(id), "Nord couldn't confirm that server");
+                }
+            }
+        }
+        let mut state = self.state.lock().unwrap();
+        // Checked again: another client may have changed things meanwhile.
+        if !allowed && refuses(&state) {
+            let kept = state.accepted.clone();
+            return send(&self.clients, Some(id), &Reply::Refused(kept, "Password not given, so nothing changed".into()));
+        }
+        let connecting = matches!(command, Command::Connect(_));
+        let command = match command {
+            // Both decide where the next connection goes.
+            Command::Connect(mut s) | Command::Update(mut s) => {
+                let known = self.known.lock().unwrap();
+                s.last_server = s.last_server.filter(|l| known.has(l));
+                s.default_server = s.default_server.filter(|l| known.has(l));
+                state.accepted = s.clone();
+                if connecting {
+                    state.engaged = true;
+                    Command::Connect(s)
+                } else {
+                    Command::Update(s)
+                }
+            }
+            Command::SetKey(key) => {
+                if let Err(e) = config::save_key(&key) {
+                    self.status(Some(id), &e);
+                }
+                return send(&self.clients, None, &Reply::SignedIn(config::load_key().is_some()));
+            }
+            Command::ForgetKey => {
+                config::forget_key();
+                return send(&self.clients, None, &Reply::SignedIn(false));
+            }
+            Command::Disconnect => {
+                state.engaged = false;
+                Command::Disconnect
+            }
+            other => other,
+        };
+        config::save_record("accepted.json", &state.accepted);
+        set_boot_rules(&state.accepted);
+        let stop = matches!(command, Command::Quit | Command::Handover);
+        let _ = state.engine.send(command);
+        if stop {
+            if let Some(worker) = state.worker.take() {
+                let _ = worker.join();
+            }
+            // systemd starts the service again when the window next connects.
+            std::process::exit(0);
+        }
+    }
+
+    fn serve(&self, id: u64, stream: UnixStream) {
+        let Ok(peer) = stream.try_clone() else { return };
+        let mut reader = BufReader::new(stream);
+        loop {
+            // No command is anywhere near this long.
+            let mut line = String::new();
+            if !matches!((&mut reader).take(1 << 18).read_line(&mut line), Ok(n) if n > 0) {
+                break;
+            }
+            if let Ok(command) = serde_json::from_str::<Command>(&line) {
+                self.handle(id, &peer, command);
+            }
+        }
+        self.clients.lock().unwrap().retain(|c| c.0 != id);
+    }
+}
+
 pub fn daemon() -> Result<(), String> {
     // Keeps its files in /var/lib/MiniNord, readable by root only.
     std::env::set_var("APPDATA", "/var/lib");
@@ -111,19 +243,19 @@ pub fn daemon() -> Result<(), String> {
     // A block left by a crash, an update or start-up stays until replaced or
     // lifted on purpose.
     tunnel::routes_down();
-    let mut accepted: Settings = config::load_record("accepted.json");
+    let accepted: Settings = config::load_record("accepted.json");
     if !accepted.kill_switch {
         tunnel::unblock();
     }
-    let mut engaged = tunnel::is_blocking();
+    let engaged = tunnel::is_blocking();
     let start = if engaged { Status::Waiting { reason: "The kill switch is still on".into(), blocked: true } } else { Status::Off };
 
-    let client: Client = Arc::default();
+    let clients: Clients = Arc::default();
     let last: Arc<Mutex<(Status, Option<String>)>> = Arc::new(Mutex::new((start, None)));
     let known = Arc::new(Mutex::new(Known(config::load_record("known.json"))));
     let (tx, rx) = channel();
     let worker = {
-        let (client, last, known) = (client.clone(), last.clone(), known.clone());
+        let (clients, last, known) = (clients.clone(), last.clone(), known.clone());
         std::thread::spawn(move || {
             engine::run(rx, |status, warning| {
                 publish(&status);
@@ -131,88 +263,30 @@ pub fn daemon() -> Result<(), String> {
                     // Picked by the engine or confirmed below.
                     known.lock().unwrap().add(s);
                 }
-                send(&client, &Reply::Status(status.clone(), warning.clone()));
-                *last.lock().unwrap() = (status, warning);
+                *last.lock().unwrap() = (status.clone(), warning.clone());
+                send(&clients, None, &Reply::Status(status, warning));
             })
         })
     };
+    let service = Arc::new(Service { state: Mutex::new(State { accepted, engaged, engine: tx, worker: Some(worker) }), clients, last, known });
 
-    // One window at a time.
-    for stream in listener.incoming() {
+    // Each client on its own thread: one that just sits there holds up nobody.
+    for (id, stream) in (0u64..).zip(listener.incoming()) {
         let Ok(stream) = stream else { continue };
-        let Ok(reader) = stream.try_clone() else { continue };
-        let Ok(peer) = stream.try_clone() else { continue };
-        *client.lock().unwrap() = Some(stream);
-        let (status, warning) = last.lock().unwrap().clone();
-        send(&client, &Reply::Status(status, warning));
-        let mut reader = BufReader::new(reader);
-        loop {
-            // No command is anywhere near this long.
-            let mut line = String::new();
-            if !matches!((&mut reader).take(1 << 18).read_line(&mut line), Ok(n) if n > 0) {
-                break;
+        let Ok(writer) = stream.try_clone() else { continue };
+        let _ = writer.set_write_timeout(Some(Duration::from_secs(2)));
+        {
+            let mut clients = service.clients.lock().unwrap();
+            if clients.len() >= MAX_CLIENTS {
+                let _ = clients.remove(0).1.shutdown(Shutdown::Both);
             }
-            let Ok(command) = serde_json::from_str::<Command>(&line) else { continue };
-            let needs_password = match &command {
-                Command::Connect(s) | Command::Update(s) => weakens(&accepted, s),
-                Command::Disconnect | Command::Quit | Command::ForgetKey => engaged,
-                // The block stays, so nothing is exposed.
-                Command::Handover => engaged && !accepted.kill_switch,
-                // Moves between servers Nord itself listed.
-                Command::NextServer | Command::SetKey(_) => false,
-            };
-            let connecting = matches!(command, Command::Connect(_));
-            if needs_password && !authorised(&peer) {
-                send(&client, &Reply::Refused(accepted.clone(), "Password not given, so nothing changed".into()));
-                continue;
-            }
-            let command = match command {
-                // Both decide where the next connection goes.
-                Command::Connect(mut s) | Command::Update(mut s) => {
-                    let mut known = known.lock().unwrap();
-                    if let Target::Server(x) = &s.default_target {
-                        if !known.confirm(x) {
-                            let (status, _) = last.lock().unwrap().clone();
-                            send(&client, &Reply::Status(status, Some("Nord couldn't confirm that server".into())));
-                            continue;
-                        }
-                    }
-                    s.last_server = s.last_server.filter(|l| known.has(l));
-                    s.default_server = s.default_server.filter(|l| known.has(l));
-                    accepted = s.clone();
-                    if connecting {
-                        engaged = true;
-                        Command::Connect(s)
-                    } else {
-                        Command::Update(s)
-                    }
-                }
-                Command::SetKey(key) => {
-                    if let Err(e) = config::save_key(&key) {
-                        send(&client, &Reply::Status(Status::Off, Some(e)));
-                    }
-                    continue;
-                }
-                Command::ForgetKey => {
-                    config::forget_key();
-                    continue;
-                }
-                Command::Disconnect => {
-                    engaged = false;
-                    Command::Disconnect
-                }
-                other => other,
-            };
-            config::save_record("accepted.json", &accepted);
-            set_boot_rules(&accepted);
-            let stop = matches!(command, Command::Quit | Command::Handover);
-            let _ = tx.send(command);
-            if stop {
-                let _ = worker.join();
-                *client.lock().unwrap() = None;
-                return Ok(());
-            }
+            clients.push((id, writer));
         }
+        let (status, warning) = service.last.lock().unwrap().clone();
+        send(&service.clients, Some(id), &Reply::Status(status, warning));
+        send(&service.clients, Some(id), &Reply::SignedIn(config::load_key().is_some()));
+        let service = service.clone();
+        std::thread::spawn(move || service.serve(id, stream));
     }
     Ok(())
 }
@@ -240,5 +314,16 @@ mod tests {
             s.split_enabled = true;
             s.split_apps.push("/usr/bin/x".into());
         })));
+    }
+
+    #[test]
+    fn replacing_or_removing_the_account_needs_a_password() {
+        let s = Settings::default();
+        let ask = |c: Command, key: Option<&str>| needs_password(&c, &s, false, key);
+        assert!(!ask(Command::SetKey("a".into()), None));
+        assert!(!ask(Command::SetKey("a".into()), Some("a")));
+        assert!(ask(Command::SetKey("b".into()), Some("a")));
+        assert!(ask(Command::ForgetKey, Some("a")));
+        assert!(!ask(Command::ForgetKey, None));
     }
 }

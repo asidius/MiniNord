@@ -56,6 +56,9 @@ fn service(start: bool) -> Result<(), String> {
 fn mullvad_installed() -> bool {
     unsafe {
         let scm = OpenSCManagerW(std::ptr::null(), std::ptr::null(), SC_MANAGER_CONNECT);
+        if scm.is_null() {
+            return false;
+        }
         let name = wide("MullvadVPN");
         let svc = OpenServiceW(scm, name.as_ptr(), SERVICE_QUERY_STATUS);
         let found = !svc.is_null();

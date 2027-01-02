@@ -6,6 +6,15 @@ StartLimitIntervalSec=0
 [Service]
 ExecStart=/usr/bin/mininord --daemon
 NoNewPrivileges=yes
-ProtectSystem=full
+# Everything read-only but its own folder and /run. /proc and /sys stay
+# writable: routing needs one sysctl, and split tunnel needs cgroups.
+ProtectSystem=strict
+StateDirectory=MiniNord
+StateDirectoryMode=0700
+ReadWritePaths=/run
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+# The kill switch holds if it ever crashes; this brings back the way to lift it.
+Restart=on-failure
 ProtectHome=read-only
 PrivateTmp=yes

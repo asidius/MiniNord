@@ -20,6 +20,8 @@ pub enum Reply {
     Status(crate::engine::Status, Option<String>),
     /// A password was needed: the settings that still apply, and why.
     Refused(crate::config::Settings, String),
+    /// Whether the service holds an account key.
+    SignedIn(bool),
 }
 
 /// Only root has anything to remove (package removal runs `--cleanup`); the

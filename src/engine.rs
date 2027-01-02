@@ -1,6 +1,6 @@
 //! Connection worker: owns the tunnel on its own thread so the UI never blocks.
 use crate::{config::{self, Settings, Target}, nord::{self, Server}, platform};
-use std::{sync::mpsc::{Receiver, RecvTimeoutError}, time::{Duration, Instant}};
+use std::{sync::{atomic::{AtomicUsize, Ordering}, mpsc::{Receiver, RecvTimeoutError}}, time::{Duration, Instant}};
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Command {
@@ -35,11 +35,25 @@ fn backoff(failures: u32) -> u64 {
     1 << (failures.clamp(1, 4) - 1)
 }
 
+/// Runs `f` on its own thread unless `max` from `count` are still going. Name
+/// lookups can hang far past any timeout, and retries would pile them up.
+pub fn spawn_bounded(count: &'static AtomicUsize, max: usize, f: impl FnOnce() + Send + 'static) {
+    if count.fetch_add(1, Ordering::SeqCst) >= max {
+        count.fetch_sub(1, Ordering::SeqCst);
+        return;
+    }
+    std::thread::spawn(move || {
+        f();
+        count.fetch_sub(1, Ordering::SeqCst);
+    });
+}
+
 /// The server list, given up on after `wait`. The HTTP client's own timeout
 /// doesn't cover name resolution, hence the thread.
 fn lookup(country: Option<u32>, limit: u32, wait: Duration) -> Result<Vec<Server>, String> {
     let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
+    static LOOKUPS: AtomicUsize = AtomicUsize::new(0);
+    spawn_bounded(&LOOKUPS, 4, move || {
         let _ = tx.send(nord::servers(country, limit));
     });
     rx.recv_timeout(wait).unwrap_or_else(|_| Err("Can't reach Nord".into()))

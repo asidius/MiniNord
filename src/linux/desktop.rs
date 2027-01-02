@@ -164,9 +164,11 @@ pub fn acquire_single_instance() -> bool {
     let _ = std::fs::remove_file(&path);
     if let Ok(listener) = UnixListener::bind(&path) {
         std::thread::spawn(move || {
-            for mut c in listener.incoming().flatten() {
+            for c in listener.incoming().flatten() {
+                // A caller that never finishes mustn't stop the next one.
+                let _ = c.set_read_timeout(Some(std::time::Duration::from_secs(1)));
                 let mut text = String::new();
-                if std::io::Read::read_to_string(&mut c, &mut text).is_ok() {
+                if std::io::Read::read_to_string(&mut std::io::Read::take(c, 32), &mut text).is_ok() {
                     let event = match text.as_str() {
                         "show" => TrayEvent::Open,
                         "connect" => TrayEvent::Connect,

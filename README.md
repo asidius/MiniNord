@@ -97,7 +97,7 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 - Keep the kill switch on. Without it, a hostile Wi-Fi network can route traffic around the VPN.
 - **Block until connected** (off by default) extends the kill switch to start-up, so nothing gets out before the VPN is up.
 - On Windows, install with `MiniNord-Setup.exe`. Settings and the VPN key are kept in Program Files; only administrators can read the key, and only the installed copy updates itself.
-- On Arch the key is kept by the root service. Disconnecting or lowering protection asks for your password (needs a polkit agent), and only servers Nord confirms are used.
+- On Arch the key is kept by the root service. Disconnecting, lowering protection, signing out or changing accounts asks for your password (needs a polkit agent), and only servers Nord confirms are used.
 - Updates are checked against GitHub's checksum but not signed: whoever controls this GitHub account controls updates.
 - The split tunnel driver and WireGuard library are the vendors' signed binaries.
 

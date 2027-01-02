@@ -42,6 +42,8 @@ enum Cond {
     Remote4(Ipv4Addr, u8),
     /// Where a forwarded packet is going, and through which adapter.
     Dest4(Ipv4Addr, u8),
+    /// Where a forwarded packet came from.
+    Source4(Ipv4Addr, u8),
     Via(u64),
     Remote6([u8; 16], u8),
     RemotePort(u16),
@@ -121,6 +123,13 @@ fn specs(r: &Rules) -> Vec<Spec> {
             if let Some(luid) = r.tunnel_luid {
                 add(l, BASE, 11, true, vec![Cond::Via(luid)]);
             }
+        }
+        if !r.allow_lan {
+            // Virtual machines and containers don't reach the local network
+            // either. Conditions on one field are alternatives.
+            let from = LAN4.iter().map(|&(n, b)| Cond::Source4(n, b));
+            let to = LAN4.iter().map(|&(n, b)| Cond::Dest4(n, b));
+            add(FWD4, BASE, 10, false, from.chain(to).collect());
         }
         // Replies on their way back to a virtual machine.
         for (net, bits) in LAN4 {
@@ -258,8 +267,12 @@ impl Engine {
                     val.r#type = FWP_UINT64;
                     val.Anonymous.uint64 = &mut **luids.last_mut().unwrap();
                 }
-                Cond::Remote4(ip, bits) | Cond::Dest4(ip, bits) => {
-                    fc.fieldKey = if matches!(c, Cond::Dest4(..)) { FWPM_CONDITION_IP_DESTINATION_ADDRESS } else { FWPM_CONDITION_IP_REMOTE_ADDRESS };
+                Cond::Remote4(ip, bits) | Cond::Dest4(ip, bits) | Cond::Source4(ip, bits) => {
+                    fc.fieldKey = match c {
+                        Cond::Dest4(..) => FWPM_CONDITION_IP_DESTINATION_ADDRESS,
+                        Cond::Source4(..) => FWPM_CONDITION_IP_SOURCE_ADDRESS,
+                        _ => FWPM_CONDITION_IP_REMOTE_ADDRESS,
+                    };
                     let mask = u32::MAX.checked_shl(32 - *bits as u32).unwrap_or(0);
                     v4.push(Box::new(FWP_V4_ADDR_AND_MASK { addr: u32::from(*ip), mask }));
                     val.r#type = FWP_V4_ADDR_MASK;

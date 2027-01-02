@@ -1,15 +1,12 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{config::{self, Settings, Target, TrayMenu}, engine::{Command, Status}, icon::Mood, log, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
+use crate::{config::{self, Settings, Target, TrayMenu}, engine::{Command, Status}, health::{watch_internet, CHECK}, icon::Mood, log, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{channel, Sender}}, time::{Duration, Instant, SystemTime}};
-
-/// Bumped to stop the internet check belonging to an old connection.
-static CHECK: AtomicU64 = AtomicU64::new(0);
+use std::{cell::{Cell, RefCell}, collections::VecDeque, rc::Rc, sync::{atomic::Ordering, mpsc::{channel, Sender}}, time::{Duration, Instant, SystemTime}};
 
 slint::include_modules!();
 
-struct App {
+pub(crate) struct App {
     window: Option<MainWindow>,
     tray: Tray,
     engine: Sender<Command>,
@@ -20,18 +17,18 @@ struct App {
     open: Option<(u32, Vec<Server>)>,
     search: String,
     status: Status,
-    message: String,
+    pub(crate) message: String,
     busy: bool,
     release: Option<update::Release>,
     /// The version already announced.
     announced: update::Version,
     /// When the last update check finished, and whether it failed.
-    checked: Option<(Instant, bool)>,
+    pub(crate) checked: Option<(Instant, bool)>,
     checking: bool,
     update_timer: slint::Timer,
     update_note: String,
     /// Whether traffic gets through the current connection; None until checked.
-    online: Option<bool>,
+    pub(crate) online: Option<bool>,
     retrying: bool,
     /// Waiting for the tunnel to come down before doing this.
     after_off: Option<After>,
@@ -81,19 +78,60 @@ pub fn refused(kept: Settings, why: String) {
 
 thread_local!(static APP: RefCell<Option<Rc<RefCell<App>>>> = const { RefCell::new(None) });
 
-/// Run `f` against the app. Safe to queue from any thread via `later`.
+/// Run `f` against the app now, from a click or a timer.
 fn with(f: impl FnOnce(&mut App)) {
     let app = APP.with(|a| a.borrow().clone());
     if let Some(app) = app {
-        // Busy only if a modal dialog re-entered the event loop; drop the event.
+        // Busy only if a modal dialog re-entered the event loop.
         if let Ok(mut a) = app.try_borrow_mut() {
             f(&mut a);
         }
     }
 }
 
-fn later(f: impl FnOnce(&mut App) + Send + 'static) {
-    let _ = slint::invoke_from_event_loop(move || with(f));
+type Job = Box<dyn FnOnce(&mut App)>;
+
+thread_local! {
+    /// Work from `later` not yet done, oldest first.
+    static QUEUE: RefCell<VecDeque<Job>> = const { RefCell::new(VecDeque::new()) };
+    static WAITING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Queue work for the UI thread, from any thread. Nothing is lost while the app
+/// is busy with a dialog: it waits its turn.
+pub(crate) fn later(f: impl FnOnce(&mut App) + Send + 'static) {
+    let _ = slint::invoke_from_event_loop(move || {
+        QUEUE.with(|q| q.borrow_mut().push_back(Box::new(f)));
+        drain();
+    });
+}
+
+fn drain() {
+    let Some(app) = APP.with(|a| a.borrow().clone()) else { return };
+    loop {
+        let Ok(mut a) = app.try_borrow_mut() else {
+            if !WAITING.replace(true) {
+                slint::Timer::single_shot(Duration::from_millis(50), || {
+                    WAITING.set(false);
+                    drain();
+                });
+            }
+            return;
+        };
+        let Some(job) = QUEUE.with(|q| q.borrow_mut().pop_front()) else { return };
+        job(&mut a);
+    }
+}
+
+/// The Linux service said whether it holds a key.
+#[cfg(all(target_os = "linux", not(feature = "demo")))]
+pub fn signed_in() {
+    later(|a| {
+        if platform::has_key() && a.countries.is_empty() {
+            a.fetch_countries();
+        }
+        a.refresh();
+    });
 }
 
 fn row(title: impl Into<SharedString>, detail: impl Into<SharedString>, kind: i32, id: i32, default: bool) -> Row {
@@ -137,23 +175,6 @@ fn clock_text(secs: u64) -> String {
         format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
     } else {
         format!("{}:{:02}", secs / 60, secs % 60)
-    }
-}
-
-fn os_name() -> String {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let cmd = crate::win::system32().join("cmd.exe");
-        let out = std::process::Command::new(cmd).args(["/c", "ver"]).creation_flags(0x0800_0000).output();
-        out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_else(|_| "Windows".into())
-    }
-    #[cfg(not(windows))]
-    {
-        let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-        let name = release.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).unwrap_or("Linux").trim_matches('"').to_string();
-        let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-        format!("{name}, kernel {}", kernel.trim())
     }
 }
 
@@ -222,7 +243,7 @@ impl App {
         out
     }
 
-    fn refresh(&self) {
+    pub(crate) fn refresh(&self) {
         let (state, title, detail) = match &self.status {
             Status::Off => (0, "Not connected".to_string(), format!("Default: {}", self.settings.default_target.label())),
             Status::Connecting(n) => (1, "Connecting".to_string(), n.clone()),
@@ -414,7 +435,7 @@ impl App {
         format!(
             "MiniNord {} on {}\nStatus: {status}\nDefault: {}\nKill switch {}, leak protection {}, local network {}, block until connected {}\nStart at sign-in {}, auto connect {}, quiet {}\nCustom DNS: {}\nSplit tunnel {} ({} apps)\n\nRecent events:\n{}\n",
             update::show(update::version()),
-            os_name(),
+            crate::osinfo::os_name(),
             s.default_target.label(),
             on(s.kill_switch), on(s.leak_protection), on(s.allow_lan), on(s.boot_block),
             on(s.auto_start), on(s.auto_connect), on(s.quiet),
@@ -497,7 +518,7 @@ impl App {
         }
     }
 
-    fn check_update(&mut self, asked: bool) {
+    pub(crate) fn check_update(&mut self, asked: bool) {
         if self.checking && !asked {
             return;
         }
@@ -596,11 +617,13 @@ impl App {
         self.busy = true;
         self.message.clear();
         self.refresh();
+        let engine = self.engine.clone();
         std::thread::spawn(move || {
-            let result = nord::private_key(&token);
+            // Saving can be slow too, so it happens here.
+            let result = nord::private_key(&token).and_then(|k| platform::store_key(&k, &engine));
             later(move |a| {
                 a.busy = false;
-                match result.and_then(|k| platform::store_key(&k, &a.engine)) {
+                match result {
                     Ok(()) => {
                         if a.countries.is_empty() {
                             a.fetch_countries();
@@ -760,7 +783,7 @@ impl App {
     }
 
     /// The result of checking the current connection.
-    fn internet(&mut self, id: u64, ok: bool) {
+    pub(crate) fn internet(&mut self, id: u64, ok: bool) {
         if self.online == Some(ok) {
             return;
         }
@@ -845,88 +868,6 @@ impl App {
 /// Every six hours, or ten minutes after a check that failed.
 fn update_due(since: Duration, failed: bool) -> bool {
     since >= Duration::from_secs(if failed { 600 } else { 6 * 3600 })
-}
-
-/// True if a secure page loads within `limit`. A real TLS exchange, so it also
-/// catches connections that pass pings and lookups but stall on anything bigger.
-/// Timed here because a stuck name lookup ignores the request's own timeout.
-fn internet_works(limit: Duration) -> bool {
-    let (tx, rx) = channel();
-    for url in ["https://www.cloudflare.com/cdn-cgi/trace", "https://api.nordvpn.com/v1/helpers/ips/insights"] {
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            let ok = nord::agent().is_ok_and(|agent| match agent.get(url).timeout(limit).call() {
-                Ok(r) => r.into_string().is_ok(),
-                // Any answer at all means traffic gets through.
-                Err(e) => matches!(e, ureq::Error::Status(..)),
-            });
-            let _ = tx.send(ok);
-        });
-    }
-    drop(tx);
-    let deadline = Instant::now() + limit;
-    while let Ok(ok) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-        if ok {
-            return true;
-        }
-    }
-    false
-}
-
-/// Which layer is failing, so a screenshot says where to look.
-fn diagnose() -> &'static str {
-    use std::net::{TcpStream, ToSocketAddrs};
-    let names = "www.cloudflare.com:443".to_socket_addrs().is_ok();
-    let link = TcpStream::connect_timeout(&([1, 1, 1, 1], 443).into(), Duration::from_secs(5)).is_ok();
-    match (names, link) {
-        (false, true) => "No internet: name lookups (DNS) are failing",
-        (false, false) => "No internet: nothing gets through the tunnel",
-        (true, false) => "No internet: names resolve, connections fail",
-        (true, true) => "No internet: connections open, pages don't load",
-    }
-}
-
-/// Check the connection now and then until it changes. Two misses in a row,
-/// about ten seconds, before saying it's down.
-fn watch_internet(id: u64) {
-    let current = move || CHECK.load(Ordering::SeqCst) == id;
-    std::thread::spawn(move || {
-        let mut misses = 0;
-        while current() {
-            let ok = cfg!(feature = "demo") || internet_works(Duration::from_secs(4));
-            misses = if ok { 0 } else { misses + 1 };
-            if ok || misses == 2 {
-                later(move |a| {
-                    if current() {
-                        a.internet(id, ok);
-                        a.online = Some(ok);
-                        if ok && a.checked.is_some_and(|c| c.1) {
-                            a.check_update(false);
-                        }
-                        if ok && a.message.starts_with("No internet:") {
-                            a.message.clear();
-                        }
-                        a.refresh();
-                    }
-                });
-            }
-            if misses == 2 {
-                // Slower to work out than to notice, so it follows.
-                let fault = diagnose();
-                log::add(fault);
-                later(move |a| {
-                    if current() && a.online == Some(false) {
-                        a.message = fault.into();
-                        a.refresh();
-                    }
-                });
-            }
-            let next = Instant::now() + Duration::from_secs(if ok { 15 } else { 1 });
-            while current() && Instant::now() < next {
-                std::thread::sleep(Duration::from_millis(250));
-            }
-        }
-    });
 }
 
 fn dress(w: &MainWindow) {

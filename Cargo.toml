@@ -2,6 +2,7 @@
 name = "mininord"
 version = "1.0.0"
 edition = "2021"
+rust-version = "1.96"
 
 [dependencies]
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "unstable-winit-030"] }
