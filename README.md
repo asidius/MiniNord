@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/banner.png" alt="MiniNord" width="100%"></p>
 
-<p align="center"><b>A small NordVPN app with a guardian who keeps you company.</b><br>
-<sub>Windows 10/11 and Arch Linux. Unofficial: not made or endorsed by Nord. You need your own NordVPN subscription.</sub></p>
+<p align="center"><b>A small NordVPN app for Windows and Arch Linux.</b><br>
+<sub>Unofficial: not made or endorsed by Nord. You need your own NordVPN subscription.</sub></p>
 
 <p align="center">
 <a href="https://github.com/asidius/MiniNord/releases/latest/download/MiniNord-Setup.exe"><img src="docs/btn-windows.png" alt="Download for Windows" width="260"></a>
@@ -12,8 +12,7 @@
 <p align="center">
 <a href="#start">Get started</a> &nbsp;·&nbsp;
 <a href="#use">Using it</a> &nbsp;·&nbsp;
-<a href="#squad">The squad</a> &nbsp;·&nbsp;
-<a href="#mini">Play with Mini</a> &nbsp;·&nbsp;
+<a href="#settings">Settings</a> &nbsp;·&nbsp;
 <a href="#help">Help</a>
 </p>
 
@@ -22,7 +21,7 @@
 <a name="start"></a>
 <p><img src="docs/h-start.png" alt="Get started" width="100%"></p>
 
-<p align="center"><img src="docs/steps.png" alt="1 Install. 2 Sign in with your Nord access token. 3 Press Hide us." width="100%"></p>
+<p align="center"><img src="docs/steps.png" alt="1 Install. 2 Sign in with your Nord access token. 3 Press Connect." width="100%"></p>
 
 **Your access token:** Nord Account > NordVPN > Advanced settings > Get access token. Paste it into MiniNord only.
 
@@ -44,13 +43,13 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 <a name="use"></a>
 <p><img src="docs/h-use.png" alt="Using it" width="100%"></p>
 
-<p align="center"><img src="docs/tabs.png" alt="The Home, Servers and Squad tabs" width="100%"></p>
+<p align="center"><img src="docs/tabs.png" alt="The Home, Servers and Settings tabs" width="100%"></p>
 
 | Tab | What you do there |
 |---|---|
 | **Home** | **Off / On** and the server at the top. Connect, pause for 5, 15 or 60 minutes, see your IP, time and data used |
 | **Servers** | Pick a country or server, search, set your default, mark favourites with **FAV** |
-| **Squad** | All the settings, updates and **Copy report** |
+| **Settings** | All the settings, updates and **Copy report** |
 
 **The tray icon tells you where you stand:**
 
@@ -62,34 +61,23 @@ Then open MiniNord from the app launcher. You need to be in the `wheel` group.
 
 **It looks after itself.** If a server passes no traffic, MiniNord moves to another, twice at most. After sleep it goes back to the same server. A pause lifts the kill switch until it reconnects.
 
-**Want it hands-off?** In **Squad**, turn on **Start with Windows** (**Start at login** on Linux) and **Auto connect**.
+**Want it hands-off?** In **Settings**, turn on **Start with Windows** (**Start at login** on Linux) and **Auto connect**.
 
-<a name="squad"></a>
-<p><img src="docs/h-squad.png" alt="The squad" width="100%"></p>
+<a name="settings"></a>
+<p><img src="docs/h-settings.png" alt="Settings" width="100%"></p>
 
-<p align="center"><img src="docs/squad.png" alt="Bouncer, Plumber, Twins and Translator" width="100%"></p>
-
-| Guardian | Setting | What it does |
-|---|---|---|
-| **Bouncer** | Kill switch | No VPN, no internet |
-| **Plumber** | Leak protection | Keeps DNS in the VPN, blocks IPv6 |
-| **Twins** | Split tunnel | Apps you choose skip the VPN. Restart an app after adding it |
-| **Translator** | Custom DNS | Use your own DNS, such as `9.9.9.9` |
-
-A sleeping guardian means that setting is off. **Squad** also has **Allow local network**, **Block until connected**, **Quiet Mini** (no bubbles or notifications), your own tray logo, and updates. MiniNord checks for updates by itself and Mini tells you, in the app and in a speech bubble. On Arch the bubble sits at the top right, on Hyprland, Sway and KDE. Without layer-shell (GNOME), updates arrive as a notification. Nothing installs until you press **Install Update**.
-
-<a name="mini"></a>
-<p><img src="docs/h-mini.png" alt="Play with Mini" width="100%"></p>
-
-| You | She |
+| Setting | What it does |
 |---|---|
-| Move the mouse over her | Follows you with her eyes |
-| Rub head, ears, cheeks or chin | Enjoys the pats (and is comforted if you're exposed) |
-| Click ears, ribbons, nose, hands, zipper and more | Has a different answer for each |
-| Click four times quickly | Gets cross |
-| Click beside her, or her text box | Says something new |
-| Leave her alone while secured | Dozes off |
-| Stay up late, stay connected for hours, or open her on a holiday | Has something to say about it |
+| **Kill switch** | No VPN, no internet |
+| **Leak protection** | Keeps DNS in the VPN, blocks IPv6 |
+| **Split tunnel** | Apps you choose skip the VPN. Press the row to pick them, and restart an app after adding it |
+| **Custom DNS** | Use your own DNS, such as `9.9.9.9` |
+| **Allow local network** | Reach printers, NAS and other devices at home |
+| **Block until connected** | No internet from start-up until the VPN is up |
+| **Quiet** | No pop-ups or notifications |
+| **Custom logo** | Your own tray logo |
+
+**Updates:** MiniNord checks by itself and shows a pop-up by the tray. On Arch the pop-up sits at the top right, on Hyprland, Sway and KDE. Without layer-shell (GNOME), it arrives as a notification. Nothing installs until you press **Install update**.
 
 <a name="help"></a>
 <p><img src="docs/h-help.png" alt="Help" width="100%"></p>
@@ -97,10 +85,10 @@ A sleeping guardian means that setting is off. **Squad** also has **Allow local 
 | Problem | Fix |
 |---|---|
 | No internet | Open MiniNord and press **Disconnect**. That lifts the kill switch |
-| Some sites are slow or don't load | **Squad > Translator** on, enter `9.9.9.9`, **Apply** |
+| Some sites are slow or don't load | **Settings > Custom DNS** on, enter `9.9.9.9`, **Apply** |
 | "Disconnect the NordVPN app first" | Close Nord's own app. Both use the same VPN address |
 | Windows asks for permission when you open it | It needs admin for the firewall, so it asks once when it starts. Opening it again while it runs doesn't ask |
-| Something went wrong | **Squad > Copy report**, then paste it wherever you're asking for help. No keys, tokens or your own IP in it |
+| Something went wrong | **Settings > Copy report**, then paste it wherever you're asking for help. No keys, tokens or your own IP in it |
 | Script or keybinding (Linux) | `mininord --connect`, `mininord --disconnect` |
 
 <details>
@@ -130,7 +118,7 @@ A sleeping guardian means that setting is off. **Squad** also has **Allow local 
 
 From a clone on Arch: `cd linux && makepkg -si`.
 
-Art: `tools/mini_art.py` cuts Mini's full-body poses and makes the icons; `tools/readme_art.py` draws the README graphics.
+Art: `tools/icons.py` makes the icons from the logo; `tools/readme_art.py` draws the README graphics.
 
 **Third-party files** (`vendor/`, `assets/fonts/`)
 

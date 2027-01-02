@@ -71,7 +71,7 @@ pub struct Settings {
     pub favourites: Vec<Target>,
     /// The last few servers connected to, newest first.
     pub recent: Vec<Server>,
-    /// No speech bubbles or notifications from Mini.
+    /// No pop-ups or notifications.
     pub quiet: bool,
 }
 

@@ -1,18 +1,13 @@
-//! The mascot's speech bubble, in the app's own look, drawn into a plain RGBA buffer so it can be
+//! The pop-up by the tray icon, in the app's own look, drawn into a plain RGBA buffer so it can be
 //! checked anywhere. `win::bubble` and `linux::bubble` put it on screen.
 use crate::icon::Mood;
 use std::sync::OnceLock;
 
-pub const W: usize = 356;
-pub const H: usize = 132;
-const BODY_W: i32 = 340;
-const BODY_H: i32 = 104;
+pub const W: usize = 280;
+pub const H: usize = 110;
+const BODY_W: i32 = 264;
+const BODY_H: i32 = 82;
 const POP_MS: u64 = 240;
-const TYPE_MS: u64 = 28;
-// Her three faces, as cut from the sheet.
-const HAPPY: &[u8] = include_bytes!("../assets/art/smile-disc.png");
-const WORRIED: &[u8] = include_bytes!("../assets/art/teary-disc.png");
-const SAD: &[u8] = include_bytes!("../assets/art/tears-disc.png");
 const REGULAR: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../assets/fonts/JetBrainsMono-Bold.ttf");
 const SERIF: &[u8] = include_bytes!("../assets/fonts/PlayfairDisplay-Black.ttf");
@@ -21,57 +16,15 @@ const EDGE: [u8; 3] = [0x30, 0x30, 0x2e];
 const DIM: [u8; 3] = [0x98, 0x95, 0x8e];
 const INK: [u8; 3] = [0xe4, 0xe0, 0xd8];
 
-/// What she might say. Each saying is up to four lines of 18 letters.
-pub fn sayings(mood: Mood) -> &'static [&'static [&'static str]] {
+/// What it says: one or two lines of up to 25 letters.
+pub fn words(mood: Mood, news: bool) -> &'static [&'static str] {
     match mood {
-        Mood::Off => &[
-            &["Psst... I'm", "exposed out here.", "Connect me?"],
-            &["Hey! Your IP is", "showing. How", "embarrassing!"],
-            &["I feel so", "unprotected...", "Click me!"],
-            &["Um... Everyone", "can see us.", "Hide me, please?"],
-            &["No VPN? Bold.", "Very bold.", "I'm sweating."],
-            &["Your ISP is", "taking notes.", "Just saying..."],
-            &["Don't leave me", "out in the cold!", "Connect?"],
-            &["One little click", "and we vanish.", "Pretty please?"],
-        ],
-        Mood::Retry => &[
-            &["Can't get through.", "Still trying..."],
-            &["Knock knock...", "Server? Hello?"],
-            &["The server is", "ignoring me.", "Rude!"],
-            &["Hang on, I'm", "trying another", "door!"],
-            &["Almost... Almost..", "Nope. Again!"],
-            &["I will not", "give up! Probably."],
-        ],
-        Mood::NoNet => &[
-            &["I'm in, but", "nothing's getting", "through..."],
-            &["The tubes are", "clogged! Send", "help..."],
-            &["Hello, internet?", "Where did you go?"],
-            &["Connected to...", "Absolutely", "nothing. Waaah!"],
-            &["I swear it was", "here a second", "ago!"],
-            &["My packets went", "out and never", "came home..."],
-            &["It's not me,", "it's the server.", "Sniff..."],
-            &["Try another", "server? I'll stop", "crying. Maybe."],
-        ],
-        Mood::Secured => &[
-            &["All wrapped up.", "Nobody's peeking!"],
-            &["Ninja mode: on.", "You never saw me."],
-            &["Safe and snug!", "Go do your thing."],
-            &["Poof! We're", "invisible now."],
-            &["Your secrets are", "safe with me."],
-            &["Encrypted and", "adorable. You're", "welcome!"],
-            &["I've got your", "back. Have fun!"],
-            &["Tunnel sealed.", "Tee hee!"],
-        ],
+        _ if news => &["A new version is ready.", "Click to update."],
+        Mood::Off => &["Your IP is visible.", "Click to connect."],
+        Mood::Retry => &["Connection dropped.", "Trying again..."],
+        Mood::NoNet => &["Nothing gets through.", "Try another server."],
+        Mood::Secured => &["Your traffic is private."],
         Mood::Busy | Mood::Checking => &[],
-    }
-}
-
-/// A saying picked by `seed`, never the same one as `last`.
-pub fn pick(mood: Mood, last: Option<usize>, seed: usize) -> usize {
-    let n = sayings(mood).len();
-    match last {
-        Some(l) if n > 1 => (l + 1 + seed % (n - 1)) % n,
-        _ => seed % n.max(1),
     }
 }
 
@@ -144,49 +97,15 @@ impl Canvas {
             pen += m.advance_width;
         }
     }
-
-    /// A PNG fitted into a `size` square, averaged down so no line of a face is skipped.
-    fn picture(&mut self, data: &[u8], x: i32, y: i32, size: i32, tint: [u8; 3]) {
-        let Ok(mut reader) = png::Decoder::new(data).read_info() else { return };
-        let mut raw = vec![0; reader.output_buffer_size()];
-        let Ok(info) = reader.next_frame(&mut raw) else { return };
-        if info.color_type != png::ColorType::Rgba {
-            return;
-        }
-        let (side, out) = (info.width as usize, size as usize * self.k);
-        for row in 0..out {
-            for col in 0..out {
-                let (x0, y0) = (col * side / out, row * side / out);
-                let (x1, y1) = (((col + 1) * side / out).max(x0 + 1), ((row + 1) * side / out).max(y0 + 1));
-                let mut sum = [0u32; 4];
-                for sy in y0..y1 {
-                    for sx in x0..x1 {
-                        let p = &raw[(sy * side + sx) * 4..][..4];
-                        for n in 0..3 {
-                            sum[n] += p[n] as u32 * p[3] as u32;
-                        }
-                        sum[3] += p[3] as u32;
-                    }
-                }
-                if sum[3] > 0 {
-                    let a = sum[3] / ((x1 - x0) * (y1 - y0)) as u32;
-                    self.blend(x * self.k as i32 + col as i32, y * self.k as i32 + row as i32, tint, a);
-                }
-            }
-        }
-    }
 }
 
 fn font(data: &'static [u8], cell: &'static OnceLock<fontdue::Font>) -> &'static fontdue::Font {
     cell.get_or_init(|| fontdue::Font::from_bytes(data, Default::default()).expect("built-in font"))
 }
 
-/// What her bubble says when a newer build is out.
-pub const UPDATE_WORDS: &[&str] = &["Ooh! New version!", "Click me and", "take a look?"];
-
 /// Straight-alpha RGBA, `W` x `H` times `k`; alpha is only ever 0 or 255. `tail_x`
 /// points at the tray icon; `below` puts the bubble under it, for a taskbar at the top.
-pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below: bool, k: usize) -> Vec<u8> {
+pub fn render(mood: Mood, news: bool, t: u64, tail_x: i32, below: bool, k: usize) -> Vec<u8> {
     static FACE: OnceLock<fontdue::Font> = OnceLock::new();
     static HEAVY: OnceLock<fontdue::Font> = OnceLock::new();
     static TITLE: OnceLock<fontdue::Font> = OnceLock::new();
@@ -220,41 +139,25 @@ pub fn render(mood: Mood, news: bool, saying: usize, t: u64, tail_x: i32, below:
         c.rect(tail_x - half + 1, y, half * 2 - 2, 1, PANEL);
     }
 
-    // Mascot: bobs gently, and shakes now and then when unprotected.
-    let bob = [0, 0, 1, 1][(t / 260 % 4) as usize];
-    let shake = if matches!(mood, Mood::Off | Mood::Retry) && t % 3000 > 2600 { [-2, 2][(t / 60 % 2) as usize] } else { 0 };
-    let face = match mood {
-        Mood::Off | Mood::Retry => WORRIED,
-        Mood::NoNet => SAD,
-        _ => HAPPY,
-    };
-    c.frame(bx + 10, by + 10, 84, 84);
-    c.picture(face, bx + 12 + shake, by + 11 + bob, 80, DIM);
-
     // "Mini //NORD_", the state as a square at the far end, a rule below.
-    let left_edge = bx + 108;
+    let left_edge = bx + 14;
     c.text(serif, 20.0, left_edge, by + 26, "Mini", INK);
     for (n, ch) in "//NORD_".chars().enumerate() {
         c.text(bold, 9.0, left_edge + 48 + n as i32 * 8, by + 25, ch.encode_utf8(&mut [0; 4]), DIM);
     }
     if down {
-        c.rect(bx + BODY_W - 108, by + 11, 96, 17, accent);
-        c.text(bold, 10.0, bx + BODY_W - 99, by + 23, "NOT CONNECTED", [255, 255, 255]);
+        c.rect(bx + BODY_W - 110, by + 11, 96, 17, accent);
+        c.text(bold, 10.0, bx + BODY_W - 101, by + 23, "NOT CONNECTED", [255, 255, 255]);
     } else {
-        c.rect(bx + BODY_W - 20, by + 15, 7, 7, accent);
+        c.rect(bx + BODY_W - 21, by + 15, 7, 7, accent);
     }
-    c.rect(left_edge, by + 34, BODY_W - 120, if down { 2 } else { 1 }, edge);
+    c.rect(left_edge, by + 34, BODY_W - 28, if down { 2 } else { 1 }, edge);
     for (n, w) in [2, 1, 3, 1, 1, 2, 1, 3, 2, 1].iter().enumerate() {
         c.rect(bx + BODY_W - 52 + n as i32 * 4, by + BODY_H - 18, *w, 8, EDGE);
     }
 
-    // Words appear a letter at a time.
-    let text = if news { UPDATE_WORDS } else { sayings(mood).get(saying).copied().unwrap_or_default() };
-    let mut left = (t.saturating_sub(POP_MS) / TYPE_MS) as usize;
-    for (n, line) in text.iter().enumerate() {
-        let shown: String = line.chars().take(left).collect();
-        c.text(plain, 13.0, left_edge, by + 51 + n as i32 * 15, &shown, INK);
-        left = left.saturating_sub(line.len());
+    for (n, line) in words(mood, news).iter().enumerate() {
+        c.text(plain, 13.0, left_edge, by + 53 + n as i32 * 15, line, INK);
     }
 
     // Waiting dots while nothing gets through.
@@ -274,36 +177,23 @@ mod tests {
     const ALL: [Mood; 4] = [Mood::Off, Mood::Retry, Mood::NoNet, Mood::Secured];
 
     #[test]
-    fn every_saying_fits() {
-        for saying in ALL.into_iter().flat_map(|m| sayings(m)) {
-            assert!(saying.len() <= 4, "{saying:?}");
-            for line in *saying {
-                assert!(line.len() <= 18, "{line}");
-            }
+    fn the_words_fit() {
+        for (mood, news) in ALL.map(|m| (m, false)).into_iter().chain([(Mood::Off, true)]) {
+            let lines = words(mood, news);
+            assert!((1..=2).contains(&lines.len()) && lines.iter().all(|l| l.len() <= 25), "{lines:?}");
         }
     }
 
     #[test]
-    fn never_says_the_same_thing_twice_running() {
-        for mood in ALL {
-            for seed in 0..50 {
-                assert_ne!(pick(mood, Some(2), seed), 2);
-                assert!(pick(mood, None, seed) < sayings(mood).len());
-            }
-        }
-    }
-
-    #[test]
-    fn the_update_news_fits_and_looks_cheerful() {
-        assert!(UPDATE_WORDS.len() <= 4 && UPDATE_WORDS.iter().all(|l| l.len() <= 18));
-        assert_eq!(render(Mood::Off, true, 0, 5000, 290, false, 1), render(Mood::Secured, true, 0, 5000, 290, false, 1));
+    fn the_update_news_looks_the_same_in_any_state() {
+        assert_eq!(render(Mood::Off, true, 5000, 200, false, 1), render(Mood::Secured, true, 5000, 200, false, 1));
     }
 
     /// `BUBBLE_OUT=dir cargo test` saves a picture of each bubble.
     #[test]
     fn renders() {
         for mood in ALL {
-            let data = render(mood, false, 0, 5000, 290, false, 2);
+            let data = render(mood, false, 5000, 200, false, 2);
             assert_eq!(data.len(), W * H * 16);
             if let Ok(dir) = std::env::var("BUBBLE_OUT") {
                 let file = std::fs::File::create(format!("{dir}/{mood:?}.png")).unwrap();

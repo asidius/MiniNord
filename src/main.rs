@@ -1,7 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #![cfg_attr(feature = "demo", allow(dead_code, unused_imports))]
 
-mod anim;
 mod app;
 mod clock;
 mod log;
@@ -14,11 +13,9 @@ mod demo;
 mod linux;
 mod engine;
 mod icon;
-mod mini;
 mod nord;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod split_proto;
-mod story;
 mod update;
 #[cfg(windows)]
 mod win;

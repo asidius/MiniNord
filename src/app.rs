@@ -1,5 +1,5 @@
 //! UI glue. Everything here runs on the UI thread.
-use crate::{clock, config::{self, Settings, Target, TrayMenu}, engine::{Command, Status}, icon::Mood, log, nord::{self, Country, Server}, mini, story, platform, update, platform::{Tray, TrayEvent}};
+use crate::{config::{self, Settings, Target, TrayMenu}, engine::{Command, Status}, icon::Mood, log, nord::{self, Country, Server}, platform, update, platform::{Tray, TrayEvent}};
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{channel, Sender}}, time::{Duration, Instant, SystemTime}};
@@ -8,16 +8,6 @@ use std::{cell::RefCell, rc::Rc, sync::{atomic::{AtomicU64, Ordering}, mpsc::{ch
 static CHECK: AtomicU64 = AtomicU64::new(0);
 
 slint::include_modules!();
-
-/// What her movement was last made from.
-#[derive(Default)]
-struct Moving {
-    art: slint::Image,
-    pixels: Option<slint::SharedPixelBuffer<slint::Rgba8Pixel>>,
-    since: f32,
-    hops: i32,
-    hopped: f32,
-}
 
 struct App {
     window: Option<MainWindow>,
@@ -33,9 +23,8 @@ struct App {
     message: String,
     busy: bool,
     release: Option<update::Release>,
-    /// The version she has already announced, and whether that was brushed off.
+    /// The version already announced.
     announced: update::Version,
-    brushed_off: bool,
     /// When the last update check finished, and whether it failed.
     checked: Option<(Instant, bool)>,
     checking: bool,
@@ -44,15 +33,6 @@ struct App {
     /// Whether traffic gets through the current connection; None until checked.
     online: Option<bool>,
     retrying: bool,
-    /// Which line Mini is saying, and for which mood.
-    said: std::cell::Cell<Option<(Mood, usize)>>,
-    /// Her expression; `ticker` redraws it while the window is open.
-    face: RefCell<mini::Mini>,
-    clock: std::time::Instant,
-    ticker: slint::Timer,
-    /// Mini's movement: its own faster clock, and what it was last drawing.
-    mover: slint::Timer,
-    motion: Moving,
     /// Waiting for the tunnel to come down before doing this.
     after_off: Option<After>,
     /// What the current connection was asked for, to go back to after a pause.
@@ -66,8 +46,6 @@ struct App {
     switches: u32,
     /// Runs the pause countdown and the connection details.
     clockwork: slint::Timer,
-    /// Occasions already clicked past, with the day of the month.
-    remarked: Vec<(&'static str, u32)>,
     /// The tray menu as last built, and what each of its picks connects to.
     menu: RefCell<(TrayMenu, Vec<Target>)>,
     /// Programs listed to pick from for split tunnel.
@@ -179,17 +157,24 @@ fn os_name() -> String {
     }
 }
 
-/// Something that differs from one call to the next, to vary what Mini says.
-fn seed() -> usize {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize / 100 + d.as_secs() as usize)
-}
-
 fn file_name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
+}
+
+/// What a state means for you, in a sentence.
+fn meaning(mood: Mood) -> &'static str {
+    match mood {
+        Mood::Off => "Your traffic is not protected and your real IP address is visible.",
+        Mood::Busy => "Setting up the tunnel.",
+        Mood::Checking => "The tunnel is up. Checking that the internet works.",
+        Mood::Secured => "Your traffic goes through NordVPN.",
+        Mood::Retry => "The connection dropped. Getting it back.",
+        Mood::NoNet => "The tunnel is up, but nothing gets through. Another server may help.",
+    }
 }
 
 /// Servers to move through by itself before leaving it to you.
@@ -268,22 +253,9 @@ impl App {
             Mood::NoNet => (4, "CONNECTED · NO INTERNET".to_string(), String::new()),
             Mood::Retry => (5, title.to_uppercase(), detail),
         };
-        let index = match self.said.get() {
-            Some((m, i)) if m == mood => i,
-            last => story::pick(mood, last.map(|l| l.1), seed()),
-        };
-        self.said.set(Some((mood, index)));
         w.set_mood(scene);
         w.set_tag(tag.to_uppercase().into());
-        // A new build is worth mentioning when nothing is going wrong.
-        let remark = self.occasion(mood);
-        let line = match (&self.release, remark) {
-            (Some(r), _) if !self.brushed_off && matches!(mood, Mood::Off | Mood::Secured) => story::update_ready(&update::show(r.version)),
-            (_, Some((_, _, remark))) => remark.to_string(),
-            _ => story::lines(mood)[index % story::lines(mood).len()].to_string(),
-        };
-        self.face.borrow_mut().say(self.now(), mood, &line);
-        self.draw_face();
+        w.set_line(meaning(mood).into());
         // A warning, if there is one, matters more than the retry reason.
         w.set_note(if self.message.is_empty() { note } else { self.message.clone() }.into());
         w.set_default_label(self.settings.default_target.label().to_uppercase().into());
@@ -371,22 +343,7 @@ impl App {
         }
     }
 
-    fn hours_up(&self) -> u64 {
-        self.since.map_or(0, |s| s.elapsed().as_secs() / 3600)
-    }
-
-    /// Something about the date or the hour, when things are calm, until it's
-    /// clicked past.
-    fn occasion(&self, mood: Mood) -> Option<(&'static str, u32, &'static str)> {
-        if !matches!(mood, Mood::Off | Mood::Secured) {
-            return None;
-        }
-        let t = clock::now();
-        let (key, line) = story::occasion(t.month, t.day, t.hour, self.hours_up())?;
-        (!self.remarked.contains(&(key, t.day))).then_some((key, t.day, line))
-    }
-
-    /// The line under the picture: address, time, ping and data used.
+    /// The line under the state: address, time, ping and data used.
     fn draw_details(&self) {
         let Some(w) = &self.window else { return };
         let mut parts = Vec::new();
@@ -560,7 +517,6 @@ impl App {
                         // Once per version, however often it's seen.
                         if r.version > a.announced {
                             a.announced = r.version;
-                            a.brushed_off = false;
                             a.tray.offer_update(&update::show(r.version));
                         }
                         a.release = Some(r);
@@ -830,79 +786,6 @@ impl App {
         }
     }
 
-    fn now(&self) -> u64 {
-        self.clock.elapsed().as_millis() as u64
-    }
-
-    fn next_line(&mut self) {
-        // The first click past the update news leaves a remark still to be said.
-        if self.release.is_none() || self.brushed_off {
-            if let Some((key, day, _)) = self.said.get().and_then(|(mood, _)| self.occasion(mood)) {
-                self.remarked.push((key, day));
-            }
-        }
-        // Clicking past the update news shows her usual lines again.
-        self.brushed_off = self.release.is_some();
-        if let Some((mood, last)) = self.said.get() {
-            self.said.set(Some((mood, story::pick(mood, Some(last), seed()))));
-            self.refresh();
-        }
-    }
-
-    fn draw_face(&self) {
-        let Some(w) = &self.window else { return };
-        let face = self.face.borrow_mut().frame(self.now());
-        let g = w.global::<Mini>();
-        g.set_eyes(face.eyes as i32);
-        g.set_mouth(face.mouth as i32);
-        g.set_blush(face.blush);
-        g.set_sweat(face.sweat);
-        g.set_sparkles(face.sparkles);
-        g.set_asleep(face.asleep);
-        g.set_bob(face.bob);
-        g.set_look_x(face.look.0);
-        g.set_look_y(face.look.1);
-        w.set_line(face.line.into());
-    }
-
-    fn animate(&mut self) {
-        let Some(w) = &self.window else {
-            self.mover.stop();
-            return;
-        };
-        if w.window().is_minimized() || !w.window().is_visible() {
-            return;
-        }
-        let now = self.clock.elapsed().as_secs_f32();
-        let g = w.global::<Anim>();
-        let art = g.get_art();
-        let m = &mut self.motion;
-        if art != m.art {
-            m.pixels = art.to_rgba8_premultiplied();
-            m.art = art;
-            m.since = now;
-        }
-        if g.get_hops() != m.hops {
-            m.hops = g.get_hops();
-            m.hopped = now;
-        }
-        let Some(pixels) = &m.pixels else { return };
-        let px = w.window().scale_factor();
-        let (width, height) = ((g.get_width() * px).round() as u32, (g.get_height() * px).round() as u32);
-        let asleep = w.global::<Mini>().get_asleep();
-        let motion = crate::anim::motion(g.get_pose(), asleep, now, now - m.since, now - m.hopped);
-        g.set_frame(crate::anim::render(pixels, width, height, px, g.get_bust(), motion));
-    }
-
-    fn tick(&mut self) {
-        match &self.window {
-            Some(w) if !w.window().is_minimized() => self.draw_face(),
-            Some(_) => {}
-            // Closed to the tray: nothing to animate.
-            None => self.ticker.stop(),
-        }
-    }
-
     fn show(&mut self) {
         if self.window.is_none() {
             match build_window() {
@@ -920,8 +803,6 @@ impl App {
         if let Some(w) = &self.window {
             let _ = w.show();
             w.window().set_minimized(false);
-            self.ticker.start(slint::TimerMode::Repeated, Duration::from_millis(60), || with(App::tick));
-            self.mover.start(slint::TimerMode::Repeated, Duration::from_millis(33), || with(App::animate));
         }
     }
 
@@ -1049,8 +930,8 @@ fn watch_internet(id: u64) {
 }
 
 fn dress(w: &MainWindow) {
-    let pixels = slint::SharedPixelBuffer::clone_from_slice(include_bytes!("../assets/mascot.rgba"), 80, 80);
-    w.set_mascot(slint::Image::from_rgba8(pixels));
+    let pixels = slint::SharedPixelBuffer::clone_from_slice(include_bytes!("../assets/mark.rgba"), 80, 80);
+    w.set_mark(slint::Image::from_rgba8(pixels));
 }
 
 fn build_window() -> Result<MainWindow, slint::PlatformError> {
@@ -1060,30 +941,6 @@ fn build_window() -> Result<MainWindow, slint::PlatformError> {
     w.set_linux(cfg!(target_os = "linux"));
     dress(&w);
     w.on_toggle(|| with(App::toggle));
-    let face = w.global::<Mini>();
-    face.on_hovered(|pose, x, y| {
-        with(|a| {
-            let now = a.now();
-            a.face.get_mut().hover(now, pose, x, y);
-        })
-    });
-    face.on_left(|| with(|a| a.face.get_mut().leave()));
-    face.on_clicked(|pose, x, y| {
-        with(|a| {
-            let now = a.now();
-            if a.face.get_mut().click(now, pose, x, y) {
-                a.next_line();
-            }
-            a.draw_face();
-        })
-    });
-    face.on_next(|| {
-        with(|a| {
-            let now = a.now();
-            a.face.get_mut().next(now);
-            a.next_line();
-        })
-    });
     w.on_login(|t| with(|a| a.login(t.into())));
     w.on_logout(|| {
         with(|a| {
@@ -1238,7 +1095,7 @@ pub fn run(start_in_tray: bool, reconnect: bool) -> Result<(), Box<dyn std::erro
     tray.set_quiet(settings.quiet);
     log::add(&format!("MiniNord {} started", update::show(update::version())));
     let requested = settings.default_target.clone();
-    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), brushed_off: false, checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, said: Default::default(), face: RefCell::new(mini::Mini::new(seed())), clock: std::time::Instant::now(), ticker: Default::default(), mover: Default::default(), motion: Default::default(), after_off: None, requested, paused: None, since: None, ip: None, switches: 0, clockwork: Default::default(), remarked: Vec::new(), menu: Default::default(), running: Vec::new() }));
+    let app = Rc::new(RefCell::new(App { window: None, tray, engine: tx, worker: Some(worker), settings, countries: config::load_countries(), open: None, search: String::new(), status: Status::Off, message: String::new(), busy: false, release: None, announced: Default::default(), checked: None, checking: false, update_timer: Default::default(), update_note: String::new(), online: None, retrying: false, after_off: None, requested, paused: None, since: None, ip: None, switches: 0, clockwork: Default::default(), menu: Default::default(), running: Vec::new() }));
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     {
         let mut a = app.borrow_mut();

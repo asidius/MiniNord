@@ -107,7 +107,7 @@ impl Tray {
             });
         }
     }
-    /// Her bubble says so. Without one (no layer shell) it's a notification.
+    /// The pop-up says so. Without one (no layer shell) it's a notification.
     pub fn offer_update(&self, version: &str) {
         if self.1.get() {
             return;
@@ -115,8 +115,8 @@ impl Tray {
         if let Some(b) = &self.2 {
             return b.news();
         }
-        let body = format!("Version {version} is here. Open MiniNord and press Install Update.");
-        if let Ok(mut child) = std::process::Command::new("notify-send").args(["--app-name=MiniNord", "--icon=mininord", "Mini", &body]).spawn() {
+        let body = format!("Version {version} is here. Open MiniNord and press Install update.");
+        if let Ok(mut child) = std::process::Command::new("notify-send").args(["--app-name=MiniNord", "--icon=mininord", "MiniNord", &body]).spawn() {
             std::thread::spawn(move || child.wait());
         }
     }
@@ -207,8 +207,8 @@ pub fn pick_exe() -> Option<String> {
     None
 }
 
-/// Mini draws her own title bar, so Omarchy's (floating windows get one) is turned
-/// off for her window. A config reload drops runtime rules, so it is set again then.
+/// MiniNord draws its own title bar, so Omarchy's (floating windows get one) is turned
+/// off for its window. A config reload drops runtime rules, so it is set again then.
 pub fn own_title_bar() {
     const RULE: &str = r#"if hl.plugin and hl.plugin.hyprbars then hl.window_rule({ name = "mininord-own-titlebar", match = { class = "^mininord$" }, ["hyprbars:no_bar"] = true }) end"#;
     let Some(sig) = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE") else { return };

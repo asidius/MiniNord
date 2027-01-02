@@ -1,7 +1,7 @@
-//! Her speech bubble on Wayland: a small layer surface under the bar's tray,
+//! The pop-up on Wayland: a small layer surface under the bar's tray,
 //! drawn by the same code as on Windows. Needs wlr-layer-shell (Hyprland,
 //! Sway, KDE); elsewhere `start` returns None.
-use crate::{bubble::{pick, render, H, W}, icon::Mood};
+use crate::{bubble::{render, H, W}, icon::Mood};
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_registry,
@@ -12,7 +12,7 @@ use smithay_client_toolkit::{
     shell::{wlr_layer::{Anchor, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure}, WaylandSurface},
     shm::{slot::SlotPool, Shm, ShmHandler},
 };
-use std::{io::{Read, Write}, os::{fd::AsRawFd, unix::net::UnixStream}, sync::mpsc, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{io::{Read, Write}, os::{fd::AsRawFd, unix::net::UnixStream}, sync::mpsc, time::{Duration, Instant}};
 use wayland_client::{globals::registry_queue_init, protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface}, Connection, EventQueue, QueueHandle};
 
 const FRAME: Duration = Duration::from_millis(60);
@@ -77,7 +77,6 @@ impl Bubble {
 struct Saying {
     mood: Mood,
     news: bool,
-    line: usize,
     since: Instant,
 }
 
@@ -90,7 +89,7 @@ struct State {
     shm: Shm,
     pool: SlotPool,
     pointer: Option<wl_pointer::WlPointer>,
-    /// The surface while she's visible, and whether it can be drawn on yet.
+    /// The surface while it's visible, and whether it can be drawn on yet.
     surface: Option<(LayerSurface, bool)>,
     drawn: Vec<u8>,
     scale: i32,
@@ -99,7 +98,6 @@ struct State {
     done: bool,
     pending_news: bool,
     quiet: bool,
-    said: Vec<(Mood, usize)>,
     clicked: Box<dyn Fn(Click) + Send>,
 }
 
@@ -125,7 +123,6 @@ impl State {
             done: false,
             pending_news: false,
             quiet: false,
-            said: Vec::new(),
             clicked,
         };
         Some((state, queue))
@@ -184,8 +181,7 @@ impl State {
                 if self.saying.as_ref().is_some_and(|s| s.news && s.mood == mood) {
                     return;
                 }
-                let line = self.choose(mood);
-                self.say(Saying { mood, news: false, line, since: Instant::now() });
+                self.say(Saying { mood, news: false, since: Instant::now() });
             }
             Order::News => {
                 self.pending_news = true;
@@ -208,21 +204,10 @@ impl State {
 
     fn show_news(&mut self) {
         let mood = self.saying.as_ref().map_or(Mood::Off, |s| s.mood);
-        self.say(Saying { mood, news: true, line: 0, since: Instant::now() });
+        self.say(Saying { mood, news: true, since: Instant::now() });
     }
 
-    fn choose(&mut self, mood: Mood) -> usize {
-        let seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| (d.as_nanos() / 100) as usize);
-        let i = self.said.iter().position(|s| s.0 == mood);
-        let line = pick(mood, i.map(|i| self.said[i].1), seed);
-        match i {
-            Some(i) => self.said[i].1 = line,
-            None => self.said.push((mood, line)),
-        }
-        line
-    }
-
-    /// Show, hide or redraw, according to how long she's been saying it.
+    /// Show, hide or redraw, according to how long it's been up.
     fn tick(&mut self, qh: &QueueHandle<Self>) {
         if !self.wants_frames() {
             self.surface = None;
@@ -235,7 +220,7 @@ impl State {
         if !news && mood == Mood::Secured && age > LINGER_MS {
             self.surface = None;
             self.done = true;
-            // Good news is over, so she can mention the other.
+            // Good news is over, so the update can be mentioned.
             if self.pending_news {
                 self.show_news();
             }
@@ -250,7 +235,7 @@ impl State {
 
     fn open(&mut self, qh: &QueueHandle<Self>) {
         let surface = self.compositor.create_surface(qh);
-        // The top layer, so full-screen games and videos cover her.
+        // The top layer, so full-screen games and videos cover it.
         let layer = self.shell.create_layer_surface(qh, surface, Layer::Top, Some("mininord-bubble"), None);
         layer.set_anchor(Anchor::TOP | Anchor::RIGHT);
         layer.set_margin(0, 8, 0, 0);
@@ -265,7 +250,7 @@ impl State {
         let Some(s) = &self.saying else { return };
         // Drawn at the screen's own size, so the lettering stays sharp.
         let k = self.scale.max(1) as usize;
-        let art = render(s.mood, s.news, s.line, age, TAIL_X, true, k);
+        let art = render(s.mood, s.news, age, TAIL_X, true, k);
         if art == self.drawn {
             return;
         }

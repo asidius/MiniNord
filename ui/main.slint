@@ -20,7 +20,7 @@ export global C {
     out property <color> ink: #121212;
     out property <color> warn: #e0b866;
     out property <color> off: #d9452f;
-    out property <color> art: #5a5a5a; // one grey for Mini and the Japanese lettering
+    out property <color> art: #5a5a5a; // the emblem and the Japanese lettering
     out property <length> radius: 3px;
 }
 
@@ -152,7 +152,10 @@ component Toggle inherits Rectangle {
     in property <string> title;
     in property <string> hint;
     in property <bool> on;
+    // Pressing the row opens a page; only the switch itself flips.
+    in property <bool> opens;
     callback flipped(bool);
+    callback opened;
     height: root.hint == "" ? 42px : 54px;
     background: ta.has-hover ? C.raised : C.panel;
     border-width: 1px;
@@ -160,10 +163,13 @@ component Toggle inherits Rectangle {
     border-color: C.line;
     Label { x: 12px; y: root.hint == "" ? (parent.height - 16px) / 2 : 10px; width: parent.width - 100px; height: 16px; text: root.title; font-weight: 700; }
     Label { x: 12px; y: 29px; width: parent.width - 100px; height: 14px; text: root.hint; color: C.dim; font-size: 10px; }
-    Switch { x: parent.width - 76px; y: (parent.height - self.height) / 2; on: root.on; }
     ta := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.flipped(!root.on); }
+        clicked => { if (root.opens) { root.opened(); } else { root.flipped(!root.on); } }
+    }
+    Switch {
+        x: parent.width - 76px; y: (parent.height - self.height) / 2; on: root.on;
+        TouchArea { mouse-cursor: pointer; clicked => { root.flipped(!root.on); } }
     }
 }
 
@@ -180,130 +186,27 @@ component Load inherits Rectangle {
     }
 }
 
-// What Mini's face is doing; the app drives it.
-// The stage says what to draw and where; the app sends back each frame of her movement.
-export global Anim {
-    in-out property <image> art;
-    in-out property <int> pose;
-    in-out property <bool> bust;
-    in-out property <length> width;
-    in-out property <length> height;
-    in-out property <int> hops;
-    in property <image> frame;
-}
-
-export global Mini {
-    // 0 as drawn, 1 open, 2 half, 3 closed, 4 happy, 5 squeezed, 6 teary, 7 wink
-    in property <int> eyes;
-    // 0 as drawn, 1 small, 2 smile, 3 pout, 4 wavy
-    in property <int> mouth;
-    in property <bool> blush;
-    in property <bool> sweat;
-    in property <bool> sparkles;
-    in property <bool> asleep;
-    in property <bool> bob;
-    in property <int> look-x;
-    in property <int> look-y;
-    callback hovered(int, float, float);
-    callback left;
-    callback clicked(int, float, float);
-    callback next;
-}
-
-
-// Her full-body poses and busts, with where her eyes are in each picture.
-component Stage inherits Rectangle {
-    in property <int> mood;
-    // 0 stand, 1 transform, 2 peace, 3 jump, 4 doze-reader, 5 plumber, 6 laugh
-    property <int> pose: mood == 3 && Mini.asleep ? 6 : mood;
-    property <image> art: pose == 0 ? @image-url("../assets/art/stand.png") : pose == 1 ? @image-url("../assets/art/transform.png")
-        : pose == 2 ? @image-url("../assets/art/peace.png") : pose == 3 ? @image-url("../assets/art/jump.png")
-        : pose == 4 ? @image-url("../assets/art/doze-reader.png") : pose == 5 ? @image-url("../assets/art/plumber.png")
-        : @image-url("../assets/art/laugh.png");
-    property <float> ex: pose == 0 ? 110 : pose == 1 ? 197 : pose == 2 ? 297 : pose == 3 ? 315 : pose == 4 ? 170 : pose == 5 ? 199 : 628;
-    property <float> ey: pose == 0 ? 116 : pose == 1 ? 196 : pose == 2 ? 121 : pose == 3 ? 121 : pose == 4 ? 183 : pose == 5 ? 189 : 157;
-    property <float> apart: pose == 0 ? 50 : pose == 1 ? 93 : pose == 2 ? 47 : pose == 3 ? 54 : pose == 4 ? 92 : pose == 5 ? 107 : 69;
-    property <bool> bust: pose == 1 || pose == 4 || pose == 5;
-    property <float> scale: 0.96 * min(self.width / 1px / art.width, self.height / 1px / art.height);
-    property <length> w: art.width * scale * 1px;
-    property <length> h: art.height * scale * 1px;
-
-    function tell() {
-        Anim.art = root.art;
-        Anim.pose = root.pose;
-        Anim.bust = root.bust;
-        Anim.width = root.width;
-        Anim.height = root.height;
-    }
-    init => { root.tell(); }
-    changed art => { root.tell(); }
-    changed width => { root.tell(); }
-    changed height => { root.tell(); }
-    Image { x: 0; y: 0; width: parent.width; height: parent.height; source: Anim.frame; colorize: C.art; }
-    if Mini.asleep: Label { x: parent.width - 60px; y: Mini.bob ? 40px : 48px; text: "z Z"; color: C.blue; font-size: 18px; font-weight: 700; }
-    ta := TouchArea {
-        // The pointer as if on a face 95 px between the eyes, which the touch zones are drawn for.
-        property <float> ax: (self.mouse-x - (root.width - root.w) / 2) / 1px / root.scale;
-        property <float> ay: (self.mouse-y - (root.bust ? root.height - root.h + 8px : (root.height - root.h) / 2)) / 1px / root.scale;
-        property <float> px: 209.9 + (self.ax - root.ex) * 95 / root.apart;
-        property <float> py: 201 + (self.ay - root.ey) * 95 / root.apart;
-        changed mouse-x => { if (self.has-hover) { Mini.hovered(0, self.px, self.py); } }
-        changed mouse-y => { if (self.has-hover) { Mini.hovered(0, self.px, self.py); } }
-        changed has-hover => { if (!self.has-hover) { Mini.left(); } }
-        mouse-cursor: MouseCursor.pointer;
-        clicked => { Anim.hops += 1; Mini.clicked(0, self.px, self.py); }
-    }
-}
-
-// What she says, with her face beside it.
-component Speech inherits Rectangle {
-    in property <int> mood;
+// What the state means, and anything that needs attention.
+component Notice inherits Rectangle {
     in property <string> line;
     in property <string> note;
-    property <image> face: Mini.sparkles ? @image-url("../assets/art/face-sparkle.png")
-        : Mini.eyes == 4 || Mini.eyes == 3 ? @image-url("../assets/art/face-happy.png")
-        : Mini.eyes == 7 ? @image-url("../assets/art/face-wink.png")
-        : Mini.eyes == 6 ? @image-url("../assets/art/face-tears.png")
-        : Mini.eyes == 5 ? @image-url("../assets/art/face-teary.png")
-        : Mini.eyes == 2 ? @image-url("../assets/art/face-smirk.png")
-        : Mini.eyes == 1 ? @image-url("../assets/art/face-open.png")
-        : root.mood == 0 || root.mood == 5 ? @image-url("../assets/art/face-teary.png")
-        : root.mood == 4 ? @image-url("../assets/art/face-tears.png")
-        : @image-url("../assets/art/face-smile.png");
-    height: note == "" ? 100px : 132px;
+    height: words.preferred-height + 24px;
     background: C.panel;
     border-radius: C.radius;
     border-width: 1px;
     border-color: C.line;
-    TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { Mini.next(); } }
-    Image { x: 10px; y: 8px; width: 40px; height: 40px; image-fit: contain; source: root.face; colorize: C.dim; }
-    Label { x: 58px; y: 20px; text: "MINI"; color: C.blue; font-weight: 700; }
-    Text { x: 8px; y: 52px; width: parent.width - 8px; height: 46px; text: root.line; color: C.text; font-size: 11px; wrap: word-wrap; }
-    if root.note != "": Text { x: 12px; y: 100px; width: parent.width - 20px; height: 28px; text: root.note; color: C.warn; font-size: 10px; wrap: word-wrap; overflow: elide; }
+    words := VerticalLayout {
+        x: 12px; y: 12px; width: parent.width - 24px; height: self.preferred-height;
+        spacing: 8px;
+        Text { text: root.line; color: C.text; font-size: 11px; wrap: word-wrap; }
+        if root.note != "": Text { text: root.note; color: C.warn; font-size: 10px; wrap: word-wrap; }
+    }
 }
 
-component Member inherits Rectangle {
-    in property <image> art;
-    in property <string> name;
-    in property <string> job;
-    in property <bool> on;
-    callback flipped(bool);
-    callback opened;
-    height: 66px;
-    background: body.has-hover ? C.raised : C.panel;
-    border-width: 1px;
-    border-radius: C.radius;
-    border-color: root.on ? C.blue.with-alpha(0.6) : C.line;
-    body := TouchArea { mouse-cursor: pointer; clicked => { root.opened(); } }
-    Image { x: 6px; y: 4px; width: 56px; height: 60px; image-fit: contain; source: root.art; colorize: C.dim; opacity: root.on ? 1 : 0.5; }
-    Label { x: 72px; y: 15px; width: parent.width - 156px; height: 16px; text: root.name; font-weight: 700; color: root.on ? C.text : C.dim; }
-    Label { x: 72px; y: 36px; width: parent.width - 156px; height: 14px; text: root.job; color: C.dim; font-size: 10px; }
-    Switch {
-        x: parent.width - 76px;
-        y: (parent.height - self.height) / 2;
-        on: root.on;
-        TouchArea { mouse-cursor: pointer; clicked => { root.flipped(!root.on); } }
-    }
+// The logo, large and quiet, beside the state.
+component Emblem inherits Image {
+    source: @image-url("../assets/emblem.png");
+    image-fit: contain;
 }
 
 export component MainWindow inherits Window {
@@ -353,7 +256,7 @@ export component MainWindow inherits Window {
     in property <bool> country-open;
     in property <string> list-title;
     in-out property <string> search;
-    in-out property <int> tab; // 0 story, 1 servers, 2 squad
+    in-out property <int> tab; // 0 home, 1 servers, 2 settings
     property <bool> picking;
     property <bool> split-view;
     property <bool> down: root.logged-in && (root.mood == 0 || root.mood == 5);
@@ -371,7 +274,7 @@ export component MainWindow inherits Window {
     callback list-running();
     callback add-app(string);
     callback remove-app(string);
-    in property <image> mascot;
+    in property <image> mark;
     in property <bool> linux;
     in property <bool> update-ready;
     in property <string> update-note;
@@ -392,7 +295,6 @@ export component MainWindow inherits Window {
     if root.tab == 0 || !root.logged-in: Rectangle {
         x: 200px; y: 0; width: 700px; height: parent.height; clip: true;
         Display { x: -6px; y: -34px; text: "NORD"; font-size: 210px; color: C.text.with-alpha(0.06); }
-        Text { x: parent.width - 330px; y: parent.height - 320px; text: "猫"; font-family: "Noto Serif CJK JP"; font-size: 280px; color: C.text.with-alpha(0.05); }
     }
     Cross { x: 208px; y: 10px; }
     Cross { x: root.width - 20px; y: root.height - 20px; }
@@ -422,7 +324,7 @@ export component MainWindow inherits Window {
             border-width: 1px;
             border-color: C.line;
             Ticks { }
-            Image { x: 9px; y: 10px; width: 32px; height: 32px; source: root.mascot; }
+            Image { x: 9px; y: 10px; width: 32px; height: 32px; source: root.mark; }
             Display { x: 49px; y: 6px; height: 28px; text: "Mini"; font-size: 23px; vertical-alignment: center; }
             Text { x: 49px; y: 35px; text: "//NORD_"; color: C.dim; font-size: 9px; letter-spacing: 2px; }
             Rectangle { x: parent.width - 18px; y: 10px; width: 8px; height: 8px; border-radius: 4px; background: root.logged-in ? root.tone : C.dim; }
@@ -430,20 +332,14 @@ export component MainWindow inherits Window {
         if root.logged-in: Section { x: 14px; y: 80px; width: parent.width - 28px; number: "01"; title: "OVERVIEW"; }
         if root.logged-in: VerticalLayout {
             x: 12px; y: 102px; width: parent.width - 24px; height: self.preferred-height; spacing: 4px;
-            for name[i] in ["Home", "Servers", "Squad"]: Rectangle {
+            for name[i] in ["Home", "Servers", "Settings"]: Rectangle {
                 height: 36px;
                 border-radius: C.radius;
                 background: root.tab == i ? C.text : nav.has-hover ? C.raised : transparent;
                 Label { x: 12px; width: parent.width - 60px; text: (root.tab == i ? "// " : "") + name; font-size: 13px; color: root.tab == i ? C.ink : C.text; font-weight: root.tab == i ? 700 : 400; }
-                Jp { x: parent.width - 40px; width: 30px; height: parent.height; horizontal-alignment: right; text: i == 0 ? "本部" : i == 1 ? "接続" : "仲間"; color: root.tab == i ? C.ink : C.dim.with-alpha(0.7); }
+                Jp { x: parent.width - 40px; width: 30px; height: parent.height; horizontal-alignment: right; text: i == 0 ? "本部" : i == 1 ? "接続" : "設定"; color: root.tab == i ? C.ink : C.dim.with-alpha(0.7); }
                 nav := TouchArea { mouse-cursor: pointer; clicked => { root.tab = i; root.picking = false; root.split-view = false; } }
             }
-        }
-        if root.logged-in && root.tab != 0: Image {
-            x: 10px; y: parent.height - 276px; width: parent.width - 20px; height: 180px; image-fit: contain;
-            colorize: C.art;
-            source: root.tab == 1 ? @image-url("../assets/art/side-reader.png") : root.split-view ? @image-url("../assets/art/side-twins.png")
-                : root.kill-switch ? @image-url("../assets/art/side-guard.png") : @image-url("../assets/art/side-plumber.png");
         }
         Barcode { x: 14px; y: parent.height - 86px; width: 140px; }
         Label { x: 14px; y: parent.height - 70px; width: parent.width - 28px; text: root.version; color: C.dim; font-size: 10px; }
@@ -486,11 +382,11 @@ export component MainWindow inherits Window {
     // Sign in
     if !root.logged-in: Rectangle {
         x: 200px; y: 0; width: 700px; height: parent.height;
-        Stage { x: 370px; y: 46px; width: 300px; height: parent.height - 60px; mood: 0; }
+        Emblem { x: 400px; y: (parent.height - self.height) / 2; width: 240px; height: 240px; colorize: C.art; }
         VerticalLayout {
             x: 24px; y: 60px; width: 320px; height: parent.height - 90px; alignment: center; spacing: 10px;
-            Display { text: "Hi! I'm Mini."; font-size: 34px; }
-            Text { text: root.busy ? "Checking your key..." : "Give me your Nord access token and I'll hide us."; color: C.text; font-size: 12px; wrap: word-wrap; }
+            Display { text: "Sign in."; font-size: 34px; }
+            Text { text: root.busy ? "Checking your token..." : "Paste your Nord access token to connect."; color: C.text; font-size: 12px; wrap: word-wrap; }
             if root.message != "": Text { text: root.message; color: C.warn; font-size: 11px; wrap: word-wrap; }
             Text { text: "Nord Account > NordVPN > Advanced settings > Get access token. MiniNord swaps it for a connection key and doesn't keep the token."; color: C.dim; font-size: 10px; wrap: word-wrap; }
             token := Input { placeholder: "paste token"; secret: true; accepted => { root.login(self.text); } }
@@ -501,7 +397,10 @@ export component MainWindow inherits Window {
     // Home
     if root.logged-in && root.tab == 0: Rectangle {
         x: 200px; y: 0; width: 700px; height: parent.height;
-        Stage { x: 330px; y: 88px; width: 344px; height: parent.height - 94px; mood: root.mood; }
+        Emblem {
+            x: 382px; y: 88px + (parent.height - 94px - self.height) / 2; width: 250px; height: 250px;
+            colorize: root.down ? C.off.with-alpha(0.55) : C.art;
+        }
         Kana { x: parent.width - 20px; y: 94px; width: 14px; }
         // Off or on, and where to: framed boxes in a row, as in MiniAgent.
         Rectangle {
@@ -544,31 +443,31 @@ export component MainWindow inherits Window {
             Label { text: root.tag; color: root.tone; font-size: 10px; font-weight: 700; }
             if root.details != "": Label { text: root.details; color: C.dim; font-size: 10px; }
             Rectangle { height: 6px; Rectangle { x: 0; y: 3px; width: 48px; height: 2px; background: root.tone; } }
-            Speech { mood: root.mood; line: root.line; note: root.note; }
+            Notice { line: root.line; note: root.note; }
             if root.mood == 1: VerticalLayout {
                 spacing: 6px;
                 Label {
-                    text: "Bouncer " + (root.kill-switch ? "ready" : "asleep") + " · Plumber " + (root.leak-protection ? "ready" : "asleep") + " · Twins " + (root.split-enabled ? "ready" : "asleep");
+                    text: "Kill switch " + (root.kill-switch ? "on" : "off") + " · Leak protection " + (root.leak-protection ? "on" : "off") + " · Split " + (root.split-enabled ? "on" : "off");
                     color: C.dim; font-size: 10px;
                 }
-                Action { text: "Never mind (cancel)"; clicked => { root.toggle(); } }
+                Action { text: "Cancel"; clicked => { root.toggle(); } }
             }
             if root.mood != 1: VerticalLayout {
                 spacing: 6px;
                 Action {
                     primary: true;
                     alert: root.down;
-                    text: root.mood == 0 ? "Hide us! · " + root.default-label
+                    text: root.mood == 0 ? "Connect · " + root.default-label
                         : root.mood == 4 ? "Try another server"
                         : root.mood == 5 ? "Stop trying"
-                        : "Show me other places";
+                        : "Change server";
                     clicked => { if (root.mood == 0 || root.mood == 5) { root.toggle(); } else { root.tab = 1; } }
                 }
                 Action {
-                    text: root.mood == 0 ? "Take me somewhere else"
+                    text: root.mood == 0 ? "Choose another server"
                         : root.mood == 4 ? "Disconnect"
-                        : root.mood == 5 ? "Pick another server"
-                        : "Drop the disguise (disconnect)";
+                        : root.mood == 5 ? "Choose another server"
+                        : "Disconnect";
                     clicked => { if (root.mood == 0 || root.mood == 5) { root.tab = 1; } else { root.toggle(); } }
                 }
                 if root.can-pause && root.mood != 0 && root.mood != 5: HorizontalLayout {
@@ -584,7 +483,7 @@ export component MainWindow inherits Window {
         }
     }
 
-    // Servers and Squad
+    // Servers and settings
     if root.logged-in && root.tab != 0: VerticalLayout {
         x: 216px; y: 46px; width: parent.width - 232px; height: parent.height - 60px;
         spacing: 10px;
@@ -681,10 +580,10 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Split tunnel: the Twins' page
+        // Split tunnel
         if root.logged-in && root.tab == 2 && root.split-view: VerticalLayout {
             spacing: 8px;
-            Button { text: "< SQUAD"; clicked => { root.split-view = false; root.picking = false; } }
+            Button { text: "< SETTINGS"; clicked => { root.split-view = false; root.picking = false; } }
             Toggle {
                 title: "Split tunnel";
                 hint: "Apps below bypass the VPN";
@@ -751,7 +650,7 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Squad
+        // Settings
         if root.logged-in && root.tab == 2 && !root.split-view: ScrollView {
             vertical-stretch: 1;
             horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
@@ -760,38 +659,17 @@ export component MainWindow inherits Window {
                 alignment: start;
                 spacing: 6px;
                 padding-right: 14px;
-                Member {
-                    art: self.on ? @image-url("../assets/art/thumb-guard.png") : @image-url("../assets/art/thumb-doze-guard.png");
-                    name: "BOUNCER";
-                    job: "Kill switch: no VPN, no entry";
-                    on: root.kill-switch;
-                    flipped(v) => { root.set-option("kill-switch", v); }
-                    opened => { root.set-option("kill-switch", !self.on); }
-                }
-                Member {
-                    art: self.on ? @image-url("../assets/art/thumb-plumber.png") : @image-url("../assets/art/thumb-doze-plumber.png");
-                    name: "PLUMBER";
-                    job: "Leak protection: plugs DNS and IPv6";
-                    on: root.leak-protection;
-                    flipped(v) => { root.set-option("leak-protection", v); }
-                    opened => { root.set-option("leak-protection", !self.on); }
-                }
-                Member {
-                    art: self.on ? @image-url("../assets/art/thumb-twins.png") : @image-url("../assets/art/thumb-doze-twins.png");
-                    name: "TWINS";
-                    job: "Split tunnel: " + root.split-apps.length + (root.split-apps.length == 1 ? " app goes around >" : " apps go around >");
+                Toggle { title: "Kill switch"; hint: "No internet when the VPN is down"; on: root.kill-switch; flipped(v) => { root.set-option("kill-switch", v); } }
+                Toggle { title: "Leak protection"; hint: "Keeps DNS in the VPN and blocks IPv6"; on: root.leak-protection; flipped(v) => { root.set-option("leak-protection", v); } }
+                Toggle {
+                    title: "Split tunnel";
+                    hint: root.split-apps.length == 0 ? "Choose apps that skip the VPN →" : root.split-apps.length + (root.split-apps.length == 1 ? " app skips the VPN →" : " apps skip the VPN →");
                     on: root.split-enabled;
+                    opens: true;
                     flipped(v) => { root.set-option("split", v); }
                     opened => { root.split-view = true; }
                 }
-                Member {
-                    art: self.on ? @image-url("../assets/art/thumb-reader.png") : @image-url("../assets/art/thumb-doze-reader.png");
-                    name: "TRANSLATOR";
-                    job: self.on ? "Custom DNS: your own servers" : "Custom DNS: asleep... zz";
-                    on: root.custom-dns-on;
-                    flipped(v) => { root.set-option("custom-dns", v); }
-                    opened => { root.set-option("custom-dns", !self.on); }
-                }
+                Toggle { title: "Custom DNS"; hint: "Use your own DNS server"; on: root.custom-dns-on; flipped(v) => { root.set-option("custom-dns", v); } }
                 if root.custom-dns-on: HorizontalLayout {
                     spacing: 8px;
                     Input {
@@ -809,7 +687,7 @@ export component MainWindow inherits Window {
                 Toggle { title: "Auto connect"; on: root.auto-connect; flipped(v) => { root.set-option("auto-connect", v); } }
                 Toggle { title: "Allow local network"; on: root.allow-lan; flipped(v) => { root.set-option("allow-lan", v); } }
                 Toggle { title: "Block until connected"; hint: "No internet from start-up until the VPN is up"; on: root.boot-block; flipped(v) => { root.set-option("boot-block", v); } }
-                Toggle { title: "Quiet Mini"; hint: "No speech bubbles or notifications"; on: root.quiet; flipped(v) => { root.set-option("quiet", v); } }
+                Toggle { title: "Quiet"; hint: "No pop-ups or notifications"; on: root.quiet; flipped(v) => { root.set-option("quiet", v); } }
                 HorizontalLayout {
                     spacing: 6px;
                     for b[i] in ["CUSTOM LOGO", "RESET LOGO", "SIGN OUT"]: Button {

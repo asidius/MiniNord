@@ -161,7 +161,7 @@ fn bubble_clicked(_: HWND, connect: bool) {
     emit(if connect { TrayEvent::Connect } else { TrayEvent::Open });
 }
 
-/// Her update news only opens the window: installing stays a button press.
+/// The update news only opens the window: installing stays a button press.
 fn news_clicked(_: HWND, _: bool) {
     emit(TrayEvent::Open);
 }
@@ -245,7 +245,7 @@ impl Tray {
         bubble::quiet(on);
     }
 
-    /// Have her say that a newer version is out.
+    /// Say that a newer version is out.
     pub fn offer_update(&self, _version: &str) {
         bubble::offer(self.0, news_clicked);
     }

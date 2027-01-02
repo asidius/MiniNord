@@ -1,4 +1,4 @@
-//! The wall clock in local time, for the log and for what Mini notices.
+//! The wall clock in local time, for the log.
 pub struct Local {
     pub year: i32,
     pub month: u32,

@@ -3,10 +3,10 @@
 pub const TEAL: [u8; 3] = [0xe4, 0xe0, 0xd8];
 pub const GREY: [u8; 3] = [0x96, 0x96, 0x96];
 pub const RED: [u8; 3] = [0xd9, 0x45, 0x2f];
-/// Her lines, on top of the state colour.
+/// The logo, on top of the state colour.
 const INK: [u8; 3] = [0x18, 0x18, 0x18];
 
-/// How protected we are, which drives the tray icon and the speech bubble.
+/// How protected we are, which drives the tray icon and the pop-up.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mood {
     /// Not connected.
@@ -32,8 +32,8 @@ impl Mood {
     }
 }
 
-/// The logo, 64 x 64, coverage only. Made by tools/mini_art.py.
-const FACE: &[u8] = include_bytes!("../assets/tray.alpha");
+/// The logo, 64 x 64, coverage only. Made by tools/icons.py.
+const LOGO: &[u8] = include_bytes!("../assets/tray.alpha");
 
 /// Straight-alpha RGBA: the logo on a rounded tile in the state's colour.
 pub fn rgba(size: u32, mood: Mood) -> Vec<u8> {
@@ -45,7 +45,7 @@ pub fn rgba(size: u32, mood: Mood) -> Vec<u8> {
             // Averaged over the source pixels this one covers, so no line is skipped.
             let (x0, y0) = (x * 64 / n, y * 64 / n);
             let (x1, y1) = (((x + 1) * 64 / n).clamp(x0 + 1, 64), ((y + 1) * 64 / n).clamp(y0 + 1, 64));
-            let sum: usize = (y0..y1).flat_map(|v| (x0..x1).map(move |u| FACE[v * 64 + u] as usize)).sum();
+            let sum: usize = (y0..y1).flat_map(|v| (x0..x1).map(move |u| LOGO[v * 64 + u] as usize)).sum();
             let ink = (sum / ((x1 - x0) * (y1 - y0))) as u32;
             let (dx, dy) = (x as f32 + 0.5 - n as f32 / 2.0, y as f32 + 0.5 - n as f32 / 2.0);
             // Distance past the straight sides, into a corner.
